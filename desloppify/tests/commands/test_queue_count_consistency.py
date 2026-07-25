@@ -13,7 +13,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from desloppify.engine._plan.policy.subjective import compute_subjective_visibility
-from desloppify.engine._state.merge_issues import verify_disappeared
+from desloppify.engine._state.merge_issues import upsert_issues, verify_disappeared
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -168,11 +168,49 @@ class TestAutoResolveOutOfScope:
         )
 
         assert existing["f1"]["status"] == "auto_resolved"
+        assert existing["f1"]["excluded_from_scan"] is True
+        assert existing["f1"]["exclusion_pattern"] == ".svelte-kit"
         assert existing["f1"]["note"] == (
             "Auto-resolved: source path is excluded from scanning"
         )
         assert resolved == 1
         assert out_of_scope == 0
+        assert detectors == {"smells"}
+
+    def test_reappearing_excluded_issue_clears_exclusion_metadata(self):
+        existing = {
+            "f1": {
+                "id": "f1",
+                "status": "auto_resolved",
+                "file": "framerail/.svelte-kit/output/server.js",
+                "detector": "smells",
+                "excluded_from_scan": True,
+                "exclusion_pattern": ".svelte-kit",
+            },
+        }
+        current = {
+            "id": "f1",
+            "status": "open",
+            "file": "framerail/.svelte-kit/output/server.js",
+            "detector": "smells",
+            "tier": 3,
+            "confidence": "medium",
+            "summary": "Large generated file",
+            "detail": {},
+        }
+
+        _ids, _new, reopened, _by_detector, _ignored, detectors = upsert_issues(
+            existing,
+            [current],
+            ignore=[],
+            now="2026-07-26T00:00:00+00:00",
+            lang="javascript",
+        )
+
+        assert existing["f1"]["status"] == "open"
+        assert existing["f1"]["excluded_from_scan"] is False
+        assert existing["f1"]["exclusion_pattern"] is None
+        assert reopened == 1
         assert detectors == {"smells"}
 
     def test_out_of_scope_verification_adds_to_resolved_detectors(self):

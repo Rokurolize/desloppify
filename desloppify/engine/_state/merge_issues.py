@@ -116,7 +116,13 @@ def verify_disappeared(
             skipped_other_lang += 1
             continue
 
-        if exclude and any(matches_exclusion(previous["file"], ex) for ex in exclude):
+        exclusion_pattern = next(
+            (ex for ex in exclude if matches_exclusion(previous["file"], ex)),
+            None,
+        )
+        if exclusion_pattern:
+            previous["excluded_from_scan"] = True
+            previous["exclusion_pattern"] = exclusion_pattern
             if previous_status == "open":
                 detector = previous.get("detector", "unknown")
                 previous["status"] = "auto_resolved"
@@ -277,6 +283,8 @@ def upsert_issues(
         previous["suppressed"] = False
         previous["suppressed_at"] = None
         previous["suppression_pattern"] = None
+        previous["excluded_from_scan"] = False
+        previous["exclusion_pattern"] = None
 
         if previous["status"] in ("fixed", "auto_resolved", "false_positive"):
             # Review-request issues are condition-based. When just

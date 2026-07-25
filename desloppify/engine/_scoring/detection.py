@@ -42,7 +42,7 @@ def _iter_scoring_candidates(
 ):
     """Yield in-scope issues for a detector (zone-filtered)."""
     for issue in issues.values():
-        if issue.get("suppressed"):
+        if issue.get("suppressed") or issue.get("excluded_from_scan"):
             continue
         if issue.get("detector") != detector:
             continue
