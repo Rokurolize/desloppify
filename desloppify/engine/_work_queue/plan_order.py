@@ -10,13 +10,14 @@ from desloppify.engine._plan.cluster_semantics import (
     infer_cluster_action_type,
     infer_cluster_execution_policy,
 )
+from desloppify.engine._work_queue.types import WorkQueueItem
 from desloppify.engine.plan_ops import (
     get_issue_description,
     get_issue_note,
     get_issue_override,
 )
-from desloppify.engine._work_queue.types import WorkQueueItem
 from desloppify.state_io import StateModel
+
 
 def new_item_ids(state: StateModel) -> set[str]:
     """Return issue IDs added in the most recent scan."""
@@ -107,8 +108,10 @@ def filter_cluster_focus(
     items: list[WorkQueueItem],
     plan: dict,
     cluster: str | None,
+    *,
+    include_plan_items: bool = True,
 ) -> list[WorkQueueItem]:
-    """Filter to only cluster members when a cluster focus is active."""
+    """Filter to cluster members while optionally retaining plan workflow items."""
     effective_cluster = cluster or plan.get("active_cluster")
     if not effective_cluster:
         return items
@@ -117,13 +120,22 @@ def filter_cluster_focus(
     cluster_member_ids = set(cluster_issue_ids(cluster_data))
     if not cluster_member_ids:
         return items
-    # Plan-mode items (subjective reviews, workflow stages, triage) are not
-    # cluster members but must remain visible regardless of cluster focus.
-    _PLAN_ITEM_KINDS = {"subjective_dimension", "workflow_stage", "workflow_action", "triage_stage"}
+    if not include_plan_items:
+        return [item for item in items if item["id"] in cluster_member_ids]
+
+    # Plan-mode items (subjective reviews, workflow stages, triage) remain
+    # visible for an active plan focus, but explicit ``next --cluster`` drills
+    # down to the requested members only.
+    plan_item_kinds = {
+        "subjective_dimension",
+        "workflow_stage",
+        "workflow_action",
+        "triage_stage",
+    }
     return [
-        item for item in items
-        if item["id"] in cluster_member_ids
-        or item.get("kind") in _PLAN_ITEM_KINDS
+        item
+        for item in items
+        if item["id"] in cluster_member_ids or item.get("kind") in plan_item_kinds
     ]
 
 

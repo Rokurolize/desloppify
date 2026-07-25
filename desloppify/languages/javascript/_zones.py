@@ -18,6 +18,8 @@ JS_ZONE_RULES = [
             "vite.config",
             "tailwind.config",
             "postcss.config",
+            "svelte.config",
+            "stylelint.config",
             "eslint",
             "prettier",
             "jest.config",

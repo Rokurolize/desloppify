@@ -54,6 +54,8 @@ class WorkItem(TypedDict):
     suppressed: NotRequired[bool]
     suppressed_at: NotRequired[str | None]
     suppression_pattern: NotRequired[str | None]
+    excluded_from_scan: NotRequired[bool]
+    exclusion_pattern: NotRequired[str | None]
     resolution_attestation: NotRequired[dict[str, str | bool | None]]
     lang: NotRequired[str]
     zone: NotRequired[str]
