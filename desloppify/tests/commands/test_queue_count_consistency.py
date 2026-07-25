@@ -147,6 +147,34 @@ class TestAutoResolveOutOfScope:
         assert resolved == 0
         assert out_of_scope == 0
 
+    def test_excluded_open_issues_auto_resolve_before_suspect_detector_guard(self):
+        existing = {
+            "f1": {
+                "id": "f1",
+                "status": "open",
+                "file": "framerail/.svelte-kit/output/server.js",
+                "detector": "smells",
+            },
+        }
+
+        resolved, _lang, out_of_scope, detectors = verify_disappeared(
+            existing,
+            current_ids=set(),
+            suspect_detectors={"smells"},
+            now="2026-07-25T00:00:00+00:00",
+            lang="javascript",
+            scan_path="framerail",
+            exclude=(".svelte-kit",),
+        )
+
+        assert existing["f1"]["status"] == "auto_resolved"
+        assert existing["f1"]["note"] == (
+            "Auto-resolved: source path is excluded from scanning"
+        )
+        assert resolved == 1
+        assert out_of_scope == 0
+        assert detectors == {"smells"}
+
     def test_out_of_scope_verification_adds_to_resolved_detectors(self):
         """Out-of-scope verification still records affected detectors."""
         existing = {
@@ -772,11 +800,11 @@ class TestQueueGuardScanPath:
     def test_queue_guard_respects_scan_path_from_state(self):
         """_check_queue_order_guard uses build_work_queue which auto-reads
         scan_path from state, so out-of-scope items don't appear in the queue."""
-        from desloppify.app.commands.resolve.queue_guard import _check_queue_order_guard
         from desloppify.app.commands.resolve.plan_load import (
             DegradedPlanWarningState,
             ResolvePlanAccess,
         )
+        from desloppify.app.commands.resolve.queue_guard import _check_queue_order_guard
 
         state = {
             "issues": {
