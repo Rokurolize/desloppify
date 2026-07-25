@@ -177,6 +177,33 @@ class TestAutoResolveOutOfScope:
         assert out_of_scope == 0
         assert detectors == {"smells"}
 
+    def test_existing_auto_resolved_issue_records_current_exclusion(self):
+        existing = {
+            "f1": {
+                "id": "f1",
+                "status": "auto_resolved",
+                "file": "framerail/.svelte-kit/output/server.js",
+                "detector": "smells",
+            },
+        }
+
+        resolved, _lang, out_of_scope, detectors = verify_disappeared(
+            existing,
+            current_ids=set(),
+            suspect_detectors={"smells"},
+            now="2026-07-25T00:00:00+00:00",
+            lang="javascript",
+            scan_path="framerail",
+            exclude=(".svelte-kit",),
+        )
+
+        assert existing["f1"]["status"] == "auto_resolved"
+        assert existing["f1"]["excluded_from_scan"] is True
+        assert existing["f1"]["exclusion_pattern"] == ".svelte-kit"
+        assert resolved == 0
+        assert out_of_scope == 0
+        assert detectors == set()
+
     def test_reappearing_excluded_issue_clears_exclusion_metadata(self):
         existing = {
             "f1": {

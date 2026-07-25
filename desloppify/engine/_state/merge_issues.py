@@ -104,12 +104,7 @@ def verify_disappeared(
 
     for issue_id, previous in existing.items():
         previous_status = previous.get("status")
-        if issue_id in current_ids or previous_status not in (
-            "open",
-            "wontfix",
-            "fixed",
-            "false_positive",
-        ):
+        if issue_id in current_ids:
             continue
 
         if lang and previous.get("lang") and previous["lang"] != lang:
@@ -130,6 +125,9 @@ def verify_disappeared(
                 previous["note"] = "Auto-resolved: source path is excluded from scanning"
                 resolved_detectors.add(detector)
                 resolved += 1
+            continue
+
+        if previous_status not in ("open", "wontfix", "fixed", "false_positive"):
             continue
 
         # Suspect detectors (e.g. 'review') are import-only and must never
