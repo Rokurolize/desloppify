@@ -148,6 +148,86 @@ def test_write_next_payload_adds_guardrail_warnings(monkeypatch) -> None:
     assert written == [payload]
 
 
+def test_explicit_cluster_drilldown_excludes_subjective_plan_items() -> None:
+    member = _issue(
+        "security::src/a.py::inner-html",
+        detector="security",
+        summary="Replace innerHTML",
+    )
+    subjective = {
+        "id": "subjective::naming_quality",
+        "kind": "subjective_dimension",
+    }
+    plan = empty_plan()
+    plan["clusters"]["mechanical-security"] = {"issue_ids": [member["id"]]}
+    queue = {"items": [subjective, member], "total": 2}
+
+    visible = queue_flow_mod._apply_queue_view_transforms(
+        items=queue["items"],
+        queue=queue,
+        opts=queue_flow_mod.NextOptions(count=5, cluster="mechanical-security"),
+        plan_for_queue=plan,
+        effective_cluster="mechanical-security",
+        collapse_plan_clusters=True,
+    )
+
+    assert [item["id"] for item in visible] == [member["id"]]
+    assert queue["items"] == visible
+    assert queue["total"] == 1
+
+
+def test_explicit_cluster_uses_cluster_queue_past_lifecycle_gates(capsys) -> None:
+    written: list[dict] = []
+    member = _issue(
+        "security::src/a.py::inner-html",
+        detector="security",
+        summary="Replace innerHTML",
+    )
+    subjective = {
+        "id": "subjective::naming_quality",
+        "kind": "subjective_dimension",
+    }
+    plan = empty_plan()
+    plan["clusters"]["mechanical-security"] = {"issue_ids": [member["id"]]}
+    calls: list[str] = []
+
+    def _unexpected_execution_queue(_state, *, options):
+        calls.append("execution")
+        return {"items": [subjective], "total": 1}
+
+    def _cluster_queue(_state, *, options):
+        calls.append("cluster")
+        assert options.context is not None
+        assert options.count is None
+        return {"items": [subjective, member], "total": 2}
+
+    queue_flow_mod.build_and_render_execution_queue(
+        _args(cluster="mechanical-security", count=5),
+        state={
+            "issues": {member["id"]: member},
+            "dimension_scores": {},
+            "scan_path": ".",
+            "potentials": {},
+            "scan_count": 0,
+        },
+        config={},
+        deps=queue_flow_mod.QueueRenderDeps(
+            resolve_lang_fn=lambda _args: SimpleNamespace(name="python"),
+            load_plan_fn=lambda: plan,
+            build_work_queue_fn=_unexpected_execution_queue,
+            build_cluster_queue_fn=_cluster_queue,
+            write_query_fn=lambda payload: written.append(payload),
+        ),
+    )
+
+    out = capsys.readouterr().out
+    assert calls == ["cluster"]
+    assert "Replace innerHTML" in out
+    assert "Naming quality" not in out
+    assert [item["id"] for item in written[0]["items"]] == [member["id"]]
+    assert written[0]["queue"]["total"] == 1
+
+
 def test_build_and_render_execution_queue_renders_real_issue_and_payload(capsys) -> None:
     written: list[dict] = []
     item = {

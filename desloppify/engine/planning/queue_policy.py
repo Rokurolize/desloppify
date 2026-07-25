@@ -14,6 +14,9 @@ from desloppify.engine._work_queue.core import (
     _build_work_queue_with_visibility,
     build_work_queue,
 )
+from desloppify.engine._work_queue.finalize import finalize_queue
+from desloppify.engine._work_queue.selection import filter_snapshot_items
+from desloppify.engine._work_queue.snapshot import build_queue_snapshot
 
 
 def _subjective_threshold(state: StateModel, *, default: float = DEFAULT_TARGET_STRICT_SCORE) -> float:
@@ -72,6 +75,35 @@ def build_execution_queue(
     )
 
 
+def build_cluster_queue(
+    state: StateModel,
+    *,
+    options: QueueBuildOptions | None = None,
+) -> WorkQueueResult:
+    """Build all canonical items so an explicit cluster can drill past lifecycle gates."""
+    options = options or QueueBuildOptions()
+    ctx = options.context or queue_context(
+        state,
+        plan=_queue_plan_from_options(options),
+        target_strict=_subjective_threshold(state),
+    )
+    opts = replace(options, context=ctx, count=None)
+    snapshot = build_queue_snapshot(
+        state,
+        options=opts,
+        target_strict=opts.subjective_threshold,
+    )
+
+    items_by_id: dict[str, dict] = {}
+    for item in (*snapshot.execution_items, *snapshot.backlog_items):
+        item_id = str(item.get("id", ""))
+        if item_id and item_id not in items_by_id:
+            items_by_id[item_id] = dict(item)
+
+    items = filter_snapshot_items(list(items_by_id.values()), opts)
+    return finalize_queue(items, state=state, plan=ctx.plan, opts=opts)
+
+
 def build_backlog_queue(
     state: StateModel,
     *,
@@ -93,6 +125,7 @@ def build_backlog_queue(
 
 __all__ = [
     "build_backlog_queue",
+    "build_cluster_queue",
     "build_execution_queue",
     "build_open_plan_queue",
 ]

@@ -17,15 +17,16 @@ from desloppify.base.output.user_message import print_user_message
 from desloppify.engine._state.filtering import path_scoped_issues
 from desloppify.engine._work_queue.context import queue_context
 from desloppify.engine._work_queue.core import QueueBuildOptions
-from desloppify.engine._work_queue.policy import explain_queue
-from desloppify.engine._work_queue.snapshot import build_queue_snapshot
 from desloppify.engine._work_queue.plan_order import (
     collapse_clusters,
     filter_cluster_focus,
 )
+from desloppify.engine._work_queue.policy import explain_queue
+from desloppify.engine._work_queue.snapshot import build_queue_snapshot
 from desloppify.engine.plan_state import load_plan
 from desloppify.engine.planning.queue_policy import (
     build_backlog_queue,
+    build_cluster_queue,
     build_execution_queue,
 )
 from desloppify.engine.planning.scorecard_projection import scorecard_dimensions_payload
@@ -56,6 +57,7 @@ class QueueRenderDeps:
     resolve_lang_fn: Callable[..., object] = resolve_lang
     load_plan_fn: Callable[..., dict] = load_plan
     build_work_queue_fn: Callable[..., dict] = build_execution_queue
+    build_cluster_queue_fn: Callable[..., dict] = build_cluster_queue
     write_query_fn: Callable[..., None] = write_query
 
 
@@ -295,6 +297,7 @@ def _resolve_queue_items(
     plan_for_queue: dict,
     target_strict: float,
     build_work_queue_fn,
+    build_cluster_queue_fn,
 ) -> tuple[object, dict, list[dict], str | None]:
     ctx = queue_context(
         state,
@@ -307,7 +310,8 @@ def _resolve_queue_items(
         cluster_arg=opts.cluster,
         scope=opts.scope,
     )
-    queue = build_work_queue_fn(
+    queue_builder = build_cluster_queue_fn if opts.cluster else build_work_queue_fn
+    queue = queue_builder(
         state,
         options=QueueBuildOptions(
             count=None,
@@ -334,7 +338,12 @@ def _apply_queue_view_transforms(
 ) -> list[dict]:
     visible = items
     if collapse_plan_clusters and effective_cluster and plan_for_queue:
-        visible = filter_cluster_focus(visible, plan_for_queue, effective_cluster)
+        visible = filter_cluster_focus(
+            visible,
+            plan_for_queue,
+            effective_cluster,
+            include_plan_items=opts.cluster is None,
+        )
     elif (
         collapse_plan_clusters
         and plan_for_queue
@@ -429,6 +438,7 @@ def _build_and_render_queue_view(
         plan_for_queue=plan_for_queue,
         target_strict=target_strict,
         build_work_queue_fn=deps.build_work_queue_fn,
+        build_cluster_queue_fn=deps.build_cluster_queue_fn,
     )
     items = _apply_queue_view_transforms(
         items=items,
