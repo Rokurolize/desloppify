@@ -685,6 +685,27 @@ class TestJscpdAdapter:
         assert len(result) == 1
         assert result[0]["distinct_files"] == 2
 
+    def test_skips_python_module_header_import_clones(self, tmp_path):
+        f1 = str(tmp_path / "a.py")
+        f2 = str(tmp_path / "b.py")
+        fragment = (
+            '"""Module docs."""\n\n'
+            "from __future__ import annotations\n\n"
+            "import re\n"
+        )
+        report = {
+            "duplicates": [
+                {
+                    "fragment": fragment,
+                    "lines": 5,
+                    "firstFile": {"name": f1, "start": 1},
+                    "secondFile": {"name": f2, "start": 1},
+                }
+            ]
+        }
+
+        assert _parse_jscpd_report(report, tmp_path) == []
+
     def test_skips_files_outside_scan_path(self, tmp_path):
         f_in = str(tmp_path / "a.py")
         f_out = "/other/path/b.py"

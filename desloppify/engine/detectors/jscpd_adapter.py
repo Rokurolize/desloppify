@@ -9,6 +9,7 @@ Falls back gracefully to None when jscpd is not installed.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import logging
@@ -19,13 +20,7 @@ import subprocess  # nosec B404
 import tempfile
 from pathlib import Path
 
-from desloppify.base.discovery.source import (
-
-    collect_exclude_dirs,
-
-    get_exclusions,
-
-)
+from desloppify.base.discovery.source import collect_exclude_dirs, get_exclusions
 from desloppify.base.output.fallbacks import warn_best_effort
 
 logger = logging.getLogger(__name__)
@@ -66,6 +61,27 @@ def _is_build_mirror_pair(first_rel: str, second_rel: str) -> bool:
     if second_rel.startswith(_BUILD_MIRROR_PREFIX):
         return second_rel[len(_BUILD_MIRROR_PREFIX):] == first_rel
     return False
+
+
+def _is_import_only_fragment(fragment: str) -> bool:
+    """Return whether a Python clone is only a module header/import block."""
+    try:
+        tree = ast.parse(fragment)
+    except SyntaxError:
+        return False
+    header_nodes = (ast.Expr, ast.Import, ast.ImportFrom)
+    meaningful_nodes = [node for node in tree.body if not isinstance(node, ast.Pass)]
+    return bool(meaningful_nodes) and all(
+        isinstance(node, header_nodes)
+        and not (
+            isinstance(node, ast.Expr)
+            and not (
+                isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            )
+        )
+        for node in meaningful_nodes
+    )
 
 
 def _as_jscpd_globs(pattern: str) -> list[str]:
@@ -111,6 +127,8 @@ def _parse_jscpd_report(report: dict, scan_path: Path) -> list[dict]:
 
     for dup in duplicates:
         fragment = dup.get("fragment", "")
+        if _is_import_only_fragment(fragment):
+            continue
         fragment_key = hashlib.sha256(
             fragment.strip()[:200].encode("utf-8", errors="replace")
         ).hexdigest()[:16]
