@@ -1,16 +1,16 @@
 ## Codex Overlay
 
-This is the canonical Codex overlay used by the README install command.
+This is the Codex-specific overlay appended by `desloppify update-skill codex`.
 
-1. Prefer first-class batch runs: `desloppify review --run-batches --runner codex --parallel --scan-after-import`.
+1. Prefer first-class batch runs: `desloppify review --run-batches --runner codex --parallel --scan-after-import`. The command launches one isolated Codex subprocess per selected batch; its default concurrency is three (`--max-parallel-batches 3`).
 2. The command writes immutable packet snapshots under `.desloppify/review_packets/holistic_packet_*.json`; use those for reproducible retries.
 3. Keep reviewer input scoped to the immutable packet and the source files named in each batch.
 4. If a batch fails, retry only that slice with `desloppify review --run-batches --packet <packet.json> --only-batches <idxs>`.
 5. Manual override is safety-scoped: you cannot combine it with `--allow-partial`, and provisional manual scores expire on the next `scan` unless replaced by trusted internal or attested-external imports.
 
-### Subagent policy
+### Subprocess policy
 
-Do not ask Codex review or triage prompts to spawn their own child agents. The supported Codex path is the first-class batch runner above: it already isolates packet slices, supports parallel subprocess execution, preserves retry artifacts, and keeps execution guardrails outside the model prompt. Revisit this only after Codex exposes a stable non-interactive subagent contract that can cap concurrency, preserve blind-packet isolation, and retry failed child tasks without increasing cost or weakening guardrails.
+Do not add nested agent instructions to review or triage prompts. The first-class batch runner above already isolates packet slices, supports bounded parallel subprocess execution, preserves retry artifacts, and keeps execution guardrails outside the model prompt. If a batch fails, retry the failed batch from its immutable packet; do not regroup batches or launch an unbounded wave of subprocesses.
 
 ### Sandbox
 
