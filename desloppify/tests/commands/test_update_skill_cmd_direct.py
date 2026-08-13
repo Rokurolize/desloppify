@@ -23,7 +23,7 @@ def test_bundled_codex_skill_scope_and_runner_guidance_are_explicit() -> None:
     skill_content = update_skill_cmd_mod._read_bundled_document("SKILL.md")
     overlay_content = update_skill_cmd_mod._read_bundled_document("CODEX.md")
 
-    assert "diagnose/fix a Desloppify detector, CLI, launcher, or skill-document bug" in (
+    assert "diagnosing or fixing Desloppify's detectors, CLI, launcher, or skill-document bugs" in (
         skill_content
     )
     assert "Do NOT trigger for unrelated application code review" in skill_content
