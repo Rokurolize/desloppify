@@ -64,19 +64,23 @@ def _mark_scan_verified(
     *,
     note: str,
     attestation_text: str,
-) -> None:
+) -> bool:
     """Record scan corroboration without changing the manual disposition."""
+    existing = issue.get("resolution_attestation")
+    was_verified = (
+        isinstance(existing, dict) and existing.get("scan_verified") is True
+    )
     issue["suppressed"] = False
     issue["suppressed_at"] = None
     issue["suppression_pattern"] = None
     issue["note"] = note
-    existing = issue.get("resolution_attestation")
     if not isinstance(existing, dict):
         existing = {}
         issue["resolution_attestation"] = existing
     existing["scan_verified"] = True
     existing["scan_verified_at"] = now
     existing["scan_verification_text"] = attestation_text
+    return not was_verified
 
 
 def verify_disappeared(
@@ -145,13 +149,14 @@ def verify_disappeared(
             ):
                 if previous_status != "open":
                     scope_note = f"Still absent in current scan scope ({scan_path})"
-                    _mark_scan_verified(
+                    newly_verified = _mark_scan_verified(
                         previous,
                         now,
                         note=scope_note,
                         attestation_text=scope_note,
                     )
-                    resolved_detectors.add(previous.get("detector", "unknown"))
+                    if newly_verified:
+                        resolved_detectors.add(previous.get("detector", "unknown"))
                     resolved_out_of_scope += 1
                 continue
 
@@ -196,13 +201,14 @@ def verify_disappeared(
             if previous_status == "wontfix"
             else "Still absent from scan after manual resolution"
         )
-        _mark_scan_verified(
+        newly_verified = _mark_scan_verified(
             previous,
             now,
             note=verification_note,
             attestation_text="Absent from detector output in latest scan",
         )
-        resolved_detectors.add(previous.get("detector", "unknown"))
+        if newly_verified:
+            resolved_detectors.add(previous.get("detector", "unknown"))
         resolved += 1
 
     return resolved, skipped_other_lang, resolved_out_of_scope, resolved_detectors
