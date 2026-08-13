@@ -30,6 +30,7 @@ def test_bundled_codex_skill_scope_and_runner_guidance_are_explicit() -> None:
     assert "appended by `desloppify update-skill codex`" in overlay_content
     assert "one isolated Codex subprocess per selected batch" in overlay_content
     assert "Do not add nested agent instructions" in overlay_content
+    assert "reuses successful outputs from earlier runs of that packet" in skill_content
 
 
 def test_update_skill_helper_functions_cover_frontmatter_resolution_and_replace() -> None:
