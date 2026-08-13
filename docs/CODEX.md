@@ -7,6 +7,7 @@ This is the Codex-specific overlay appended by `desloppify update-skill codex`.
 3. Keep reviewer input scoped to the immutable packet and the source files named in each batch.
 4. If a batch fails, retry only that slice with `desloppify review --run-batches --packet <packet.json> --only-batches <idxs>`.
 5. Manual override is safety-scoped: you cannot combine it with `--allow-partial`, and provisional manual scores expire on the next `scan` unless replaced by trusted internal or attested-external imports.
+6. If `--prepare --dimensions ...` is followed by `--run-batches` without `--dimensions`, the runner reuses the prepared dimension scope from `query.json`; pass `--dimensions` again to choose a different scope.
 
 ### Subprocess policy
 
