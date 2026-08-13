@@ -7,7 +7,6 @@ from types import SimpleNamespace
 
 import desloppify.app.commands.scan.plan_reconcile as reconcile_mod
 from desloppify.engine._plan.schema import empty_plan
-
 from desloppify.tests.commands.scan.test_plan_reconcile import (
     _make_issue,
     _make_state,
@@ -529,7 +528,7 @@ class TestReconcilePlanPostScan:
         )
         reconcile_mod.reconcile_plan_post_scan(rt)
 
-        assert loaded_paths[0] == Path("/project/.desloppify/plan.json")
+        assert loaded_paths[0] == Path("/project/.desloppify/plan-python.json")
 
     def test_plan_path_none_when_state_path_none(self, monkeypatch):
         plan = empty_plan()
