@@ -158,6 +158,57 @@ def test_phase_boilerplate_duplication_reuses_cached_entries(monkeypatch, tmp_pa
     assert second_potentials == {"boilerplate_duplication": 2}
 
 
+def test_phase_boilerplate_duplication_invalidates_old_cache_version(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.py").write_text("print('a')\n")
+    entries = [
+        {
+            "id": "fresh",
+            "distinct_files": 2,
+            "window_size": 6,
+            "sample": ["x = 1"],
+            "locations": [
+                {"file": "src/a.py", "line": 1},
+                {"file": "src/b.py", "line": 2},
+            ],
+        }
+    ]
+    calls = {"count": 0}
+    lang = SimpleNamespace(
+        zone_map=None,
+        name="python",
+        review_cache={
+            "detectors": {
+                "boilerplate": {
+                    "version": review_mod._DETECTOR_CACHE_VERSION - 1,
+                    "fingerprint": "will-match",
+                    "entries": [{"id": "stale"}],
+                }
+            }
+        },
+        file_finder=lambda _path: ["src/a.py"],
+    )
+
+    monkeypatch.setattr(review_mod, "detect_with_jscpd", lambda _path: calls.__setitem__("count", calls["count"] + 1) or entries)
+    monkeypatch.setattr(review_mod, "_file_fingerprint", lambda **_kwargs: "will-match")
+    monkeypatch.setattr(
+        review_mod,
+        "_filter_boilerplate_entries_by_zone",
+        lambda items, _zone: items,
+    )
+
+    issues, _potentials = review_mod.phase_boilerplate_duplication(tmp_path, lang)
+
+    assert calls["count"] == 1
+    assert issues[0]["id"] == "boilerplate_duplication::src/a.py::fresh"
+    assert lang.review_cache["detectors"]["boilerplate"]["version"] == (
+        review_mod._DETECTOR_CACHE_VERSION
+    )
+
+
 def test_phase_boilerplate_duplication_uses_prefetched_result(monkeypatch, tmp_path) -> None:
     class _ImmediateExecutor:
         def submit(self, fn, *args, **kwargs):
