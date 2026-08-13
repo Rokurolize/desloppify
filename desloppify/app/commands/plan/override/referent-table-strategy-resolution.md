@@ -1,0 +1,4 @@
+| Source | Purpose | Concrete Referent | Role | Ordering | Candidate Term | First-Use Definition |
+| --- | --- | --- | --- | --- | --- | --- |
+| Strategy queue lifecycle | Keep synthetic strategy work items from resurfacing after plan resolution | State-level transition of each resolved `strategy::` item to `fixed` | State | resolve state items, then finalize the plan queue entry | _resolve_strategy_state_items | `_resolve_strategy_state_items` refers to the helper that mirrors plan resolution for strategist-created work items into the language state. |
+| Plan resolve command | Preserve existing handling for triage and workflow sentinels | Strategy-only filtering before state mutation | Boundary | identify strategy IDs, resolve matching state entries, persist only when matched | STRATEGY_PREFIX | `STRATEGY_PREFIX` refers to the shared synthetic-ID prefix used to distinguish strategist work items from other plan sentinels. |

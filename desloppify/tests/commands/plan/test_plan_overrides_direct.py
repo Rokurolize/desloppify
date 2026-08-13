@@ -15,6 +15,7 @@ import desloppify.app.commands.plan.override.resolve_helpers as resolve_helpers_
 import desloppify.app.commands.plan.override.resolve_workflow as resolve_workflow_mod
 import desloppify.app.commands.plan.override.skip as override_skip_mod
 import desloppify.app.commands.plan.reorder_handlers as reorder_handlers_mod
+from desloppify import state as state_mod
 from desloppify.base.exception_sets import CommandError
 
 
@@ -195,6 +196,44 @@ def test_override_resolve_cmd_handles_synthetic_only_resolution(
     out = capsys.readouterr().out
     assert "Resolved: triage::observe" in out
     assert ("purge", ["triage::observe"]) in calls
+
+
+def test_strategy_resolution_updates_state_and_plan(
+    monkeypatch, tmp_path
+) -> None:
+    strategy_id = "strategy::code-quality-stagnation"
+    state_file = tmp_path / "state.json"
+    state = state_mod.empty_state()
+    issue = state_mod.make_issue(
+        "strategy",
+        ".",
+        "code-quality-stagnation",
+        tier=2,
+        confidence="low",
+        summary="strategy item",
+    )
+    issue["id"] = strategy_id
+    state["work_items"][strategy_id] = issue
+    state_mod.save_state(state, state_file)
+
+    plan = {"queue_order": [strategy_id, "other-item"], "clusters": {}}
+    monkeypatch.setattr(resolve_workflow_mod, "load_plan", lambda: plan)
+    monkeypatch.setattr(resolve_workflow_mod, "blocked_triage_stages", lambda _plan: {})
+    monkeypatch.setattr(resolve_workflow_mod, "state_path", lambda _args: state_file)
+    monkeypatch.setattr(resolve_workflow_mod, "save_plan", lambda _plan: None)
+    monkeypatch.setattr(resolve_workflow_mod, "append_log_entry", lambda *_a, **_k: None)
+    monkeypatch.setattr(resolve_workflow_mod, "auto_complete_steps", lambda _plan: [])
+
+    outcome = resolve_workflow_mod.resolve_workflow_patterns(
+        argparse.Namespace(attest="I have actually fixed this and I am not gaming the score."),
+        synthetic_ids=[strategy_id],
+        real_patterns=[],
+        note="Recorded the completed strategy evidence.",
+    )
+
+    assert outcome.status == "handled"
+    assert plan["queue_order"] == ["other-item"]
+    assert state_mod.load_state(state_file)["work_items"][strategy_id]["status"] == "fixed"
 
 
 def test_resolve_workflow_patterns_triage_gate_blocks_and_logs(
