@@ -48,7 +48,7 @@ def test_phase_dupes_filters_non_production_functions(monkeypatch) -> None:
 
 
 def test_phase_boilerplate_duplication_handles_none_and_entries(monkeypatch) -> None:
-    lang = SimpleNamespace(zone_map=None)
+    lang = SimpleNamespace(zone_map=None, file_finder=lambda _path: ["src/a.py"])
     monkeypatch.setattr(review_mod, "detect_with_jscpd", lambda _path: None)
     issues, potentials = review_mod.phase_boilerplate_duplication(Path("."), lang)
     assert issues == []
@@ -74,6 +74,47 @@ def test_phase_boilerplate_duplication_handles_none_and_entries(monkeypatch) -> 
     assert len(issues) == 1
     assert issues[0]["detector"] == "boilerplate_duplication"
     assert potentials == {"boilerplate_duplication": 2}
+
+
+def test_empty_scan_skips_boilerplate_prewarm_and_phase_detection(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    class _ImmediateExecutor:
+        def submit(self, fn, *args, **kwargs):
+            future: concurrent.futures.Future = concurrent.futures.Future()
+            future.set_result(fn(*args, **kwargs))
+            return future
+
+    calls = {"count": 0}
+    lang = SimpleNamespace(
+        zone_map=None,
+        name="python",
+        review_cache={},
+        file_finder=lambda _path: [],
+    )
+    monkeypatch.setattr(review_mod, "_PREFETCH_EXECUTOR", _ImmediateExecutor())
+    monkeypatch.setattr(
+        review_mod,
+        "detect_with_jscpd",
+        lambda _path: calls.__setitem__("count", calls["count"] + 1),
+    )
+
+    review_mod.prewarm_review_phase_detectors(
+        tmp_path,
+        lang,
+        [
+            SimpleNamespace(
+                label="Boilerplate duplication",
+                run=review_mod.phase_boilerplate_duplication,
+            )
+        ],
+    )
+    issues, potentials = review_mod.phase_boilerplate_duplication(tmp_path, lang)
+
+    assert calls["count"] == 0
+    assert issues == []
+    assert potentials == {}
 
 
 def test_phase_boilerplate_duplication_reuses_cached_entries(monkeypatch, tmp_path) -> None:
@@ -164,6 +205,49 @@ def test_phase_boilerplate_duplication_uses_prefetched_result(monkeypatch, tmp_p
     assert calls["count"] == 1
     assert len(issues) == 1
     assert potentials == {"boilerplate_duplication": 2}
+
+
+def test_phase_boilerplate_duplication_does_not_retry_failed_prefetch(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    class _ImmediateExecutor:
+        def submit(self, fn, *args, **kwargs):
+            future: concurrent.futures.Future = concurrent.futures.Future()
+            future.set_result(fn(*args, **kwargs))
+            return future
+
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.py").write_text("print('a')\n")
+    calls = {"count": 0}
+    lang = SimpleNamespace(
+        zone_map=None,
+        name="python",
+        review_cache={},
+        file_finder=lambda _path: ["src/a.py"],
+    )
+    monkeypatch.setattr(review_mod, "_PREFETCH_EXECUTOR", _ImmediateExecutor())
+    monkeypatch.setattr(
+        review_mod,
+        "detect_with_jscpd",
+        lambda _path: (calls.__setitem__("count", calls["count"] + 1), None)[1],
+    )
+
+    review_mod.prewarm_review_phase_detectors(
+        tmp_path,
+        lang,
+        [
+            SimpleNamespace(
+                label="Boilerplate duplication",
+                run=review_mod.phase_boilerplate_duplication,
+            )
+        ],
+    )
+    issues, potentials = review_mod.phase_boilerplate_duplication(tmp_path, lang)
+
+    assert calls["count"] == 1
+    assert issues == []
+    assert potentials == {}
 
 
 def test_phase_security_records_default_coverage_when_missing(monkeypatch) -> None:

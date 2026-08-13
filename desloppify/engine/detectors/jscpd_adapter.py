@@ -4,7 +4,7 @@ Replaces boilerplate_duplication.py with a thin adapter around jscpd
 (https://github.com/kucherenko/jscpd), which uses proper per-language
 tokenisation and supports type-2 clones (renamed identifiers).
 
-Falls back gracefully to None when jscpd/npx is not installed.
+Falls back gracefully to None when jscpd is not installed.
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ _BASE_IGNORES = (
 
 _ARTIFACT_PREFIXES = ("build/", "dist/", ".desloppify/", ".claude/")
 _BUILD_MIRROR_PREFIX = "build/lib/"
+_PROCESS_REAP_TIMEOUT_SECONDS = 1
 
 
 def _to_scan_relative(path_resolved: Path, name: str) -> str | None:
@@ -169,19 +170,15 @@ def _parse_jscpd_report(report: dict, scan_path: Path) -> list[dict]:
 
 
 def _resolve_jscpd_command() -> list[str] | None:
-    """Return the best available command prefix for running jscpd.
+    """Return the installed jscpd command prefix, when available.
 
-    Prefers a locally/globally installed ``jscpd`` executable over ``npx``.
-    Returns ``None`` when neither ``jscpd`` nor ``npx`` can be found.
+    Implicit runners such as ``npx`` are intentionally excluded because they
+    can perform network access or package installation during a scan.
     """
     jscpd_path = shutil.which("jscpd")
     if jscpd_path:
         logger.debug("jscpd: using installed executable at %s", jscpd_path)
         return [jscpd_path]
-    npx_path = shutil.which("npx")
-    if npx_path:
-        logger.debug("jscpd: falling back to npx at %s", npx_path)
-        return [npx_path, "--yes", "jscpd"]
     return None
 
 
@@ -210,7 +207,11 @@ def _run_jscpd_command(cmd: list[str], *, timeout: int) -> subprocess.CompletedP
         stdout, stderr = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         _terminate_process_tree(proc)
-        stdout, stderr = proc.communicate()
+        try:
+            stdout, stderr = proc.communicate(timeout=_PROCESS_REAP_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired as reap_exc:
+            stdout = reap_exc.output if reap_exc.output is not None else exc.output
+            stderr = reap_exc.stderr if reap_exc.stderr is not None else exc.stderr
         raise subprocess.TimeoutExpired(cmd, timeout, output=stdout, stderr=stderr) from exc
     result = subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
     if proc.returncode:
@@ -228,10 +229,10 @@ def detect_with_jscpd(path: Path) -> list[dict] | None:
     cmd_prefix = _resolve_jscpd_command()
     if cmd_prefix is None:
         warn_best_effort(
-            "Boilerplate duplication detection skipped: jscpd/npx not found. "
+            "Boilerplate duplication detection skipped: jscpd executable not found. "
             "Install with `npm install -g jscpd`."
         )
-        logger.debug("jscpd: neither jscpd nor npx found — skipping")
+        logger.debug("jscpd: installed executable not found — skipping")
         return None
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -256,8 +257,8 @@ def detect_with_jscpd(path: Path) -> list[dict] | None:
             )
         except FileNotFoundError:
             warn_best_effort(
-                "Boilerplate duplication detection skipped: jscpd/npx not found. "
-                "Install with `npm install -g jscpd`."
+                "Boilerplate duplication detection skipped: "
+                "jscpd executable not found. Install with `npm install -g jscpd`."
             )
             logger.debug("jscpd: command not found at runtime — skipping")
             return None

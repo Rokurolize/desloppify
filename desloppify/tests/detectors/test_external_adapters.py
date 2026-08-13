@@ -530,12 +530,22 @@ class TestBanditExcludeIntegration:
 
 from desloppify.engine.detectors.jscpd_adapter import (  # noqa: E402
     _parse_jscpd_report,
+    _resolve_jscpd_command,
     _run_jscpd_command,
     detect_with_jscpd,
 )
 
 
 class TestJscpdAdapter:
+    def test_does_not_fall_back_to_npx_when_jscpd_is_not_installed(self):
+        with patch(
+            "desloppify.engine.detectors.jscpd_adapter.shutil.which",
+            side_effect=lambda executable: (
+                "/usr/bin/npx" if executable == "npx" else None
+            ),
+        ):
+            assert _resolve_jscpd_command() is None
+
     def test_returns_none_when_jscpd_not_installed(self, tmp_path):
         with patch(
             "desloppify.engine.detectors.jscpd_adapter._resolve_jscpd_command",
@@ -546,10 +556,10 @@ class TestJscpdAdapter:
     def test_returns_none_on_timeout(self, tmp_path):
         with patch(
             "desloppify.engine.detectors.jscpd_adapter._resolve_jscpd_command",
-            return_value=["/usr/bin/npx", "--yes", "jscpd"],
+            return_value=["/usr/bin/jscpd"],
         ), patch(
             "desloppify.engine.detectors.jscpd_adapter._run_jscpd_command",
-            side_effect=subprocess.TimeoutExpired("npx", 120),
+            side_effect=subprocess.TimeoutExpired("jscpd", 120),
         ):
             assert detect_with_jscpd(tmp_path) is None
 
@@ -584,6 +594,36 @@ class TestJscpdAdapter:
         killpg.assert_called_once()
         assert killpg.call_args.args[0] == 9876
 
+    def test_timeout_does_not_wait_unboundedly_for_process_reaping(self):
+        class UnkillableProc:
+            pid = 4321
+            returncode = None
+
+            def __init__(self):
+                self.communicate_timeouts = []
+
+            def communicate(self, timeout=None):
+                self.communicate_timeouts.append(timeout)
+                if timeout is None:
+                    raise AssertionError("process reaping must remain bounded")
+                raise subprocess.TimeoutExpired(["jscpd"], timeout)
+
+        fake_proc = UnkillableProc()
+        with patch(
+            "desloppify.engine.detectors.jscpd_adapter.subprocess.Popen",
+            return_value=fake_proc,
+        ), patch(
+            "desloppify.engine.detectors.jscpd_adapter.os.getpgid",
+            return_value=9876,
+        ), patch(
+            "desloppify.engine.detectors.jscpd_adapter.os.killpg",
+        ):
+            with pytest.raises(subprocess.TimeoutExpired):
+                _run_jscpd_command(["jscpd"], timeout=1)
+
+        assert len(fake_proc.communicate_timeouts) == 2
+        assert all(timeout is not None for timeout in fake_proc.communicate_timeouts)
+
     def test_returns_empty_on_no_duplicates(self, tmp_path):
         result = _parse_jscpd_report({"duplicates": []}, tmp_path)
         assert result == []
@@ -593,7 +633,7 @@ class TestJscpdAdapter:
         bad_report.write_text("not-json")
         with patch(
             "desloppify.engine.detectors.jscpd_adapter._resolve_jscpd_command",
-            return_value=["/usr/bin/npx", "--yes", "jscpd"],
+            return_value=["/usr/bin/jscpd"],
         ), patch(
             "desloppify.engine.detectors.jscpd_adapter._run_jscpd_command",
         ), patch("tempfile.TemporaryDirectory") as mock_td:
@@ -749,7 +789,7 @@ class TestJscpdAdapter:
 
         with patch(
             "desloppify.engine.detectors.jscpd_adapter._resolve_jscpd_command",
-            return_value=["/usr/bin/npx", "--yes", "jscpd"],
+            return_value=["/usr/bin/jscpd"],
         ), patch(
             "desloppify.engine.detectors.jscpd_adapter._run_jscpd_command",
             side_effect=_fake_run,

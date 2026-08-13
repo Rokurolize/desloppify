@@ -50,6 +50,7 @@ _PREFETCH_ATTR = "_shared_review_prefetch_futures"
 _FUNCTION_CACHE_ATTR = "_shared_review_function_cache"
 _PREFETCH_BOILERPLATE_KEY = "boilerplate"
 _PREFETCH_SECURITY_KEY = "security_lang"
+_PREFETCH_RESULT_MISSING = object()
 _PREFETCH_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=2)
 
 
@@ -130,16 +131,16 @@ def _pop_prefetch_future(
 def _consume_prefetch_result(
     lang: object,
     key: str,
-) -> object | None:
-    """Return completed prefetch result, swallowing async failures."""
+) -> object:
+    """Return a completed result, or the missing marker on absence/failure."""
     future = _pop_prefetch_future(lang, key)
     if future is None:
-        return None
+        return _PREFETCH_RESULT_MISSING
     try:
         return future.result()
     except Exception:
         logger.debug("prefetch %s failed, falling back to synchronous run", key, exc_info=True)
-        return None
+        return _PREFETCH_RESULT_MISSING
 
 
 def _has_phase(
@@ -344,23 +345,27 @@ def prewarm_review_phase_detectors(
         labels={"boilerplate duplication"},
         run_names={"phase_boilerplate_duplication"},
     ):
-        boilerplate_cache = _boilerplate_cache(getattr(lang, "review_cache", None))
         detector_files = _resolve_detector_files(path, lang)
-        fingerprint = _file_fingerprint(
-            scan_root=path,
-            files=detector_files,
-            salt=f"boilerplate:{getattr(lang, 'name', '')}",
-        )
-        cached_entries = (
-            _load_cached_boilerplate_entries(boilerplate_cache, fingerprint=fingerprint)
-            if isinstance(boilerplate_cache, dict)
-            else None
-        )
-        if cached_entries is None and _PREFETCH_BOILERPLATE_KEY not in futures:
-            futures[_PREFETCH_BOILERPLATE_KEY] = _submit_with_context(
-                detect_with_jscpd,
-                path,
+        if detector_files:
+            boilerplate_cache = _boilerplate_cache(getattr(lang, "review_cache", None))
+            fingerprint = _file_fingerprint(
+                scan_root=path,
+                files=detector_files,
+                salt=f"boilerplate:{getattr(lang, 'name', '')}",
             )
+            cached_entries = (
+                _load_cached_boilerplate_entries(
+                    boilerplate_cache,
+                    fingerprint=fingerprint,
+                )
+                if isinstance(boilerplate_cache, dict)
+                else None
+            )
+            if cached_entries is None and _PREFETCH_BOILERPLATE_KEY not in futures:
+                futures[_PREFETCH_BOILERPLATE_KEY] = _submit_with_context(
+                    detect_with_jscpd,
+                    path,
+                )
 
     if _has_phase(
         phases,
@@ -439,6 +444,8 @@ def phase_boilerplate_duplication(
     """Shared phase runner: detect repeated boilerplate code via jscpd."""
     cache = _boilerplate_cache(getattr(lang, "review_cache", None))
     detector_files = _resolve_detector_files(path, lang)
+    if not detector_files:
+        return [], {}
     fingerprint = _file_fingerprint(
         scan_root=path,
         files=detector_files,
@@ -451,8 +458,9 @@ def phase_boilerplate_duplication(
     )
     if entries is None:
         prefetched = _consume_prefetch_result(lang, _PREFETCH_BOILERPLATE_KEY)
-        entries = prefetched if isinstance(prefetched, list) else None
-        if entries is None:
+        if isinstance(prefetched, list):
+            entries = prefetched
+        elif prefetched is _PREFETCH_RESULT_MISSING or prefetched is not None:
             entries = detect_with_jscpd(path)
         if isinstance(cache, dict) and entries is not None:
             _store_cached_boilerplate_entries(
