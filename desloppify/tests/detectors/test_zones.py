@@ -504,6 +504,7 @@ class TestZonePolicies:
             "test_coverage",
             "security",
             "private_imports",
+            "responsibility_cohesion",
         }
         assert policy.skip_detectors == expected_skips
 
@@ -532,6 +533,7 @@ class TestZonePolicies:
             "dict_keys",
             "test_coverage",
             "security",
+            "responsibility_cohesion",
         }
         assert policy.skip_detectors == expected_skips
 
