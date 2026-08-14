@@ -813,6 +813,28 @@ class TestHasTestableLogic:
         f = _write_file(tmp_path, "config.py", content)
         assert _has_testable_logic(f, "python") is True
 
+    def test_py_protocol_only_module_is_not_testable(self, tmp_path):
+        """Protocol method stubs are interface declarations, not runtime logic."""
+        content = (
+            "from typing import Protocol\n\n"
+            "class Parser(Protocol):\n"
+            "    def parse(self, value: str) -> list[str]: ...\n"
+        )
+        f = _write_file(tmp_path, "contracts.py", content)
+        assert _has_testable_logic(f, "python") is False
+
+    def test_py_protocol_with_runtime_helper_is_testable(self, tmp_path):
+        """A module with an interface and a concrete function remains testable."""
+        content = (
+            "from typing import Protocol\n\n"
+            "class Parser(Protocol):\n"
+            "    def parse(self, value: str) -> list[str]: ...\n\n"
+            "def normalize(value: str) -> str:\n"
+            "    return value.strip()\n"
+        )
+        f = _write_file(tmp_path, "contracts.py", content)
+        assert _has_testable_logic(f, "python") is True
+
     def test_nonexistent_file_not_testable(self):
         """Unreadable file follows the detector's non-testable fallback."""
         assert _has_testable_logic("/no/such/file.py", "python") is False

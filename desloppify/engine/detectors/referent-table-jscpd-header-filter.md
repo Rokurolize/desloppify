@@ -1,0 +1,3 @@
+| Source | Purpose | Concrete Referent | Role | Ordering | Candidate Term | First-Use Definition |
+| --- | --- | --- | --- | --- | --- | --- |
+| INT/KO parser boilerplate clone | Avoid scoring a shared module docstring and imports as duplicated implementation | A jscpd fragment whose Python AST contains only a module string and import statements | Filter | parse fragment, classify header-only syntax, then cluster executable clones | _is_import_only_fragment | `_is_import_only_fragment` refers to the adapter guard that excludes Python module-header/import-only clone fragments while retaining executable duplication. |

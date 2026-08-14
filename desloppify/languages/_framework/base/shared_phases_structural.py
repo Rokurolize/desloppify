@@ -6,6 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from desloppify.engine._state.filtering import make_issue
 from desloppify.engine.detectors.base import ComplexitySignal
 from desloppify.engine.detectors.complexity import detect_complexity
 from desloppify.engine.detectors.flat_dirs import (
@@ -20,8 +21,11 @@ from desloppify.engine.detectors.orphaned import (
     detect_orphaned_files,
 )
 from desloppify.engine.detectors.single_use import detect_single_use_abstractions
-from desloppify.engine._state.filtering import make_issue
-from desloppify.engine.policy.zones import adjust_potential, filter_entries
+from desloppify.engine.policy.zones import (
+    adjust_potential,
+    files_in_scoring_zones,
+    filter_entries,
+)
 from desloppify.languages._framework.base.structural import (
     add_structural_signal,
     merge_structural_signals,
@@ -102,7 +106,10 @@ def run_structural_phase(
     results = merge_structural_signals(structural, log_fn)
     flat_entries, analyzed_dir_count = detect_flat_dirs(
         path,
-        file_finder=lang.file_finder,
+        file_finder=lambda scan_path: files_in_scoring_zones(
+            lang.zone_map,
+            lang.file_finder(scan_path),
+        ),
         config=FlatDirDetectionConfig(),
     )
     for entry in flat_entries:

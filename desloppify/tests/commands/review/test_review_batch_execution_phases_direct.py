@@ -287,6 +287,70 @@ def test_partial_retry_bypasses_coverage_gate() -> None:
     assert captured_kwargs["allow_partial"] is True
 
 
+def test_partial_retry_reuses_successful_outputs_from_prior_run(tmp_path: Path) -> None:
+    packet_path = tmp_path / "packet.json"
+    current_run = tmp_path / "runs" / "current"
+    prior_run = tmp_path / "runs" / "prior"
+    prior_results = prior_run / "results"
+    prior_results.mkdir(parents=True)
+    (prior_run / "run_summary.json").write_text(
+        json.dumps(
+            {
+                "immutable_packet": str(packet_path),
+                "successful_batches": [1],
+            }
+        )
+    )
+    (prior_results / "batch-1.raw.txt").write_text("prior result")
+
+    prepared = _prepared_context(
+        immutable_packet_path=packet_path,
+        run_dir=current_run,
+        batches=[{"dimensions": ["a"]}, {"dimensions": ["b"]}],
+        selected_indexes=[1],
+    )
+    captured: dict[str, object] = {}
+    original_merge = phases_mod.merge_and_write_results
+    original_enforce = phases_mod.enforce_import_coverage
+    original_import = phases_mod.import_and_finalize
+    phases_mod.merge_and_write_results = lambda **kwargs: (
+        captured.update(kwargs) or (Path("merged.json"), [])
+    )
+    phases_mod.enforce_import_coverage = lambda **_kwargs: None
+    phases_mod.import_and_finalize = lambda **_kwargs: None
+    try:
+        phases_mod.merge_and_import_batch_run(
+            prepared=prepared,
+            executed=_executed_context(
+                batch_results=[{"assessments": {"b": 90.0}}],
+                successful_indexes=[1],
+            ),
+            state_file=Path("state.json"),
+            deps=SimpleNamespace(
+                collect_batch_results_fn=lambda _request: (
+                    [{"assessments": {"a": 80.0}}],
+                    [],
+                ),
+                merge_batch_results_fn=lambda _results: {"issues": []},
+                build_import_provenance_fn=lambda **_kwargs: {},
+                safe_write_text_fn=lambda *_args, **_kwargs: None,
+                colorize_fn=lambda text, _tone=None: text,
+                do_import_fn=lambda *_args, **_kwargs: None,
+                run_followup_scan_fn=lambda **_kwargs: 0,
+            ),
+        )
+    finally:
+        phases_mod.merge_and_write_results = original_merge
+        phases_mod.enforce_import_coverage = original_enforce
+        phases_mod.import_and_finalize = original_import
+
+    assert captured["successful_indexes"] == [0, 1]
+    assert captured["batch_results"] == [
+        {"assessments": {"a": 80.0}},
+        {"assessments": {"b": 90.0}},
+    ]
+
+
 def test_full_run_does_not_bypass_coverage_gate() -> None:
     """A full run (all batches selected) should NOT override allow_partial."""
     captured_kwargs: dict = {}

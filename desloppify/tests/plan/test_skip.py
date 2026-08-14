@@ -90,6 +90,13 @@ def test_skip_removes_from_queue_order():
     assert plan["queue_order"] == ["a", "c"]
 
 
+def test_skip_removes_all_duplicate_queue_entries():
+    plan = _plan_with_queue("a", "b", "b", "c")
+    skip_items(plan, ["b"], kind="temporary")
+    assert plan["queue_order"] == ["a", "c"]
+    validate_plan(plan)
+
+
 def test_skip_with_reason():
     plan = _plan_with_queue("a")
     skip_items(plan, ["a"], kind="temporary", reason="waiting on PR #45")

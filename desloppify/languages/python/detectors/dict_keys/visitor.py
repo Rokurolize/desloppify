@@ -9,7 +9,9 @@ from desloppify.languages.python.detectors.dict_keys import (
     _get_name,
     _get_str_key,
 )
+
 from .visitor_helpers import (
+    _static_dict_source_keys,
     analyze_scope_issues,
     mark_assignment_escape,
     mark_returned_or_passed,
@@ -116,6 +118,7 @@ class DictKeyVisitor(ast.NodeVisitor):
         """Detect d = {}, d = dict(), d = {"k": v, ...}."""
         initial_keys: list[str] = []
         is_creation = False
+        has_dynamic_source = False
 
         if isinstance(value, ast.Dict):
             is_creation = True
@@ -149,11 +152,20 @@ class DictKeyVisitor(ast.NodeVisitor):
             for kw in value.keywords:
                 if kw.arg:
                     initial_keys.append(kw.arg)
+                else:
+                    keys, unknown = _static_dict_source_keys(kw.value)
+                    initial_keys.extend(keys)
+                    has_dynamic_source |= unknown
+            for arg in value.args:
+                keys, unknown = _static_dict_source_keys(arg)
+                initial_keys.extend(keys)
+                has_dynamic_source |= unknown
 
         if is_creation:
             td = self._track(
                 name, line, locally_created=True, initial_keys=initial_keys
             )
+            td.has_dynamic_source = has_dynamic_source
             # Store as class dict if it's self.x
             if name.startswith("self.") and self._in_init_or_setup:
                 self._class_dicts[name] = td

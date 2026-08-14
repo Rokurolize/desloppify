@@ -14,6 +14,7 @@ from desloppify.engine.policy.zones import (
     ZoneRule,
     _match_pattern,
     classify_file,
+    files_in_scoring_zones,
     normalize_zone,
     zone_in,
 )
@@ -386,6 +387,32 @@ class TestFileZoneMap:
         result = zone_map.include_only(files, Zone.PRODUCTION)
         assert len(result) == 2
 
+    def test_files_in_scoring_zones_uses_zone_map_path_resolution(self):
+        absolute_files = [
+            "/project/src/app.py",
+            "/project/scripts/build.py",
+            "/project/tests/test_app.py",
+            "/project/generated/types.py",
+            "/project/vendor/package.py",
+        ]
+        zone_map = FileZoneMap(
+            absolute_files,
+            COMMON_ZONE_RULES,
+            rel_fn=lambda path: path.removeprefix("/project/"),
+            overrides={"src/app.py": "config"},
+        )
+
+        assert files_in_scoring_zones(
+            zone_map,
+            [
+                "src/app.py",
+                "scripts/build.py",
+                "tests/test_app.py",
+                "generated/types.py",
+                "vendor/package.py",
+            ],
+        ) == ["scripts/build.py"]
+
 
 # ── Zone / EXCLUDED_ZONES / EXCLUDED_ZONE_VALUES ────────────
 
@@ -477,6 +504,7 @@ class TestZonePolicies:
             "test_coverage",
             "security",
             "private_imports",
+            "responsibility_cohesion",
         }
         assert policy.skip_detectors == expected_skips
 
@@ -505,6 +533,7 @@ class TestZonePolicies:
             "dict_keys",
             "test_coverage",
             "security",
+            "responsibility_cohesion",
         }
         assert policy.skip_detectors == expected_skips
 
@@ -569,4 +598,3 @@ class TestZonePolicies:
 
 
 # ── adjust_potential() ───────────────────────────────────────
-

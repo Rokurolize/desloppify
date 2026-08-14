@@ -455,6 +455,44 @@ def test_try_load_prepared_packet_rejects_contract_mismatch(tmp_path: Path, monk
     assert mismatch == "contract field 'path' differs"
 
 
+def test_try_load_prepared_packet_inherits_dimensions_without_cli_selection(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    expected_contract = {
+        "path": "/repo",
+        "state_path": "/repo/.desloppify/state.json",
+        "dimensions": [],
+        "retrospective": False,
+        "retrospective_max_issues": 30,
+        "retrospective_max_batch_items": 20,
+        "config_hash": "abc",
+    }
+    query_path = tmp_path / "query.json"
+    query_path.write_text(
+        json.dumps(
+            {
+                "dimensions": ["logic_clarity"],
+                "investigation_batches": [{"name": "logic_clarity"}],
+                "prepared_packet_contract": {
+                    **expected_contract,
+                    "dimensions": ["logic_clarity"],
+                },
+            }
+        )
+    )
+    monkeypatch.setattr(orchestrator_mod, "query_file_path", lambda: query_path)
+
+    packet, mismatch = orchestrator_mod._try_load_prepared_packet(
+        expected_contract=expected_contract,
+        allow_prepared_dimensions=True,
+    )
+
+    assert mismatch is None
+    assert packet is not None
+    assert packet["dimensions"] == ["logic_clarity"]
+
+
 def test_try_load_prepared_packet_rejects_state_scope_mismatch(
     tmp_path: Path,
     monkeypatch,

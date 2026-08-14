@@ -230,29 +230,43 @@ def _build_prepared_packet_contract(args, *, config: dict | None) -> dict[str, o
 def _prepared_packet_contract_mismatch_reason(
     packet: dict[str, object],
     expected_contract: dict[str, object],
+    *,
+    allow_prepared_dimensions: bool = False,
 ) -> str | None:
-    """Return mismatch reason for prepared packet reuse, else ``None``."""
+    """Return mismatch reason for prepared packet reuse, else ``None``.
+
+    A batch run without ``--dimensions`` inherits the dimensions from the
+    prepared query packet.  In that mode the caller cannot include those
+    dimensions in its invocation contract, so only the other contract fields
+    must match.
+    """
     raw_contract = packet.get(_PREPARED_PACKET_CONTRACT_KEY)
     if not isinstance(raw_contract, dict):
         return "missing prepared packet contract metadata"
 
-    for key in (
+    keys = (
         "path",
         "state_path",
-        "dimensions",
         "retrospective",
         "retrospective_max_issues",
         "retrospective_max_batch_items",
         "config_hash",
-    ):
+    )
+    for key in keys:
         if raw_contract.get(key) != expected_contract.get(key):
             return f"contract field '{key}' differs"
+    if (
+        not allow_prepared_dimensions
+        and raw_contract.get("dimensions") != expected_contract.get("dimensions")
+    ):
+        return "contract field 'dimensions' differs"
     return None
 
 
 def _try_load_prepared_packet(
     *,
     expected_contract: dict[str, object],
+    allow_prepared_dimensions: bool = False,
 ) -> tuple[dict | None, str | None]:
     """Load prepared packet from query.json when shape and contract match."""
     try:
@@ -273,6 +287,7 @@ def _try_load_prepared_packet(
     mismatch_reason = _prepared_packet_contract_mismatch_reason(
         data,
         expected_contract,
+        allow_prepared_dimensions=allow_prepared_dimensions,
     )
     if mismatch_reason is not None:
         return None, mismatch_reason
@@ -347,6 +362,7 @@ def _load_or_prepare_packet(
     if not dims:
         prepared, mismatch_reason = _try_load_prepared_packet(
             expected_contract=expected_contract,
+            allow_prepared_dimensions=True,
         )
         if prepared is not None:
             print(colorize("  Reusing prepared packet from query.json", "dim"))

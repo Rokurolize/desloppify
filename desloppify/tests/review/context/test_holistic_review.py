@@ -165,24 +165,16 @@ class TestHolisticDimensionsByLang:
 
         assert len(data["dimensions"]) == len(DIMENSIONS)
 
-    def test_python_gets_full_scorecard(self, tmp_path):
+    def test_python_gets_language_scorecard(self, tmp_path):
         f1 = _make_file(str(tmp_path), "module.py", lines=50)
         lang = _mock_lang([f1])
         state = empty_state()
 
         data = _call_prepare_holistic_review(tmp_path, lang, state, files=[f1])
 
-        # Full scorecard: all 20 dimensions, not the curated subset
-        assert len(data["dimensions"]) == 20
-        assert "package_organization" in data["dimensions"]
-        assert "api_surface_coherence" in data["dimensions"]
-        assert "high_level_elegance" in data["dimensions"]
-        assert "mid_level_elegance" in data["dimensions"]
-        assert "low_level_elegance" in data["dimensions"]
-        assert "design_coherence" in data["dimensions"]
-        assert "initialization_coupling" in data["dimensions"]
+        assert data["dimensions"] == HOLISTIC_DIMENSIONS_BY_LANG["python"]
 
-    def test_typescript_gets_full_scorecard(self, tmp_path):
+    def test_typescript_gets_language_scorecard(self, tmp_path):
         f1 = _make_file(str(tmp_path), "module.ts", lines=50)
         lang = _mock_lang([f1])
         lang.name = "typescript"
@@ -190,13 +182,7 @@ class TestHolisticDimensionsByLang:
 
         data = _call_prepare_holistic_review(tmp_path, lang, state, files=[f1])
 
-        # Full scorecard: all 20 dimensions, not the curated subset
-        assert len(data["dimensions"]) == 20
-        assert "api_surface_coherence" in data["dimensions"]
-        assert "package_organization" in data["dimensions"]
-        assert "high_level_elegance" in data["dimensions"]
-        assert "mid_level_elegance" in data["dimensions"]
-        assert "low_level_elegance" in data["dimensions"]
+        assert data["dimensions"] == HOLISTIC_DIMENSIONS_BY_LANG["typescript"]
 
 
 # ===================================================================
@@ -324,8 +310,7 @@ class TestPrepareHolisticReview:
 
         assert data["mode"] == "holistic"
         assert data["command"] == "review"
-        # Full scorecard: all 20 dimensions (no longer filtered to curated subset)
-        assert len(data["dimensions"]) == 20
+        assert data["dimensions"] == HOLISTIC_DIMENSIONS_BY_LANG["python"]
         assert "holistic_context" in data
         assert "system_prompt" in data
 
@@ -1662,4 +1647,3 @@ class TestFilterBatchesToDimensions:
         assert filtered[0]["name"] == "low_level_elegance"
         assert filtered[0]["dimensions"] == ["low_level_elegance"]
         assert "files_to_read" not in filtered[0]
-

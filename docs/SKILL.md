@@ -1,14 +1,10 @@
 ---
 name: desloppify
-description: >
-  Multi-language codebase health scanner. Use when the user explicitly asks
-  to run desloppify, scan for technical debt, get a health score, or create
-  a cleanup plan. Do NOT trigger for general code review, renaming, or
-  fixing individual bugs.
+description: Use for Desloppify codebase scans, health scores, cleanup plans, and diagnosing or fixing Desloppify's detectors, CLI, launcher, or skill-document bugs. Do NOT trigger for unrelated application code review, ordinary refactoring, renaming, or application bug fixes.
 ---
 
 <!-- desloppify-begin -->
-<!-- desloppify-skill-version: 8 -->
+<!-- desloppify-skill-version: 15 -->
 
 # Desloppify
 
@@ -127,11 +123,13 @@ Overall score = **25% mechanical** + **75% subjective**.
 
 Four paths to get subjective scores:
 
-- **Local runner (Codex)**: `desloppify review --run-batches --runner codex --parallel --scan-after-import` — automated end-to-end.
+- **Local runner (Codex)**: `desloppify review --run-batches --runner codex --parallel --scan-after-import` — automated end-to-end; without an explicit `--dimensions`, it reuses the prepared scope from `query.json`.
 - **Local runner (Claude)**: `desloppify review --prepare` → launch parallel subagents → `desloppify review --import merged.json` — see skill doc overlay for details.
 - **Local runner (Rovo Dev)**: `desloppify review --run-batches --runner rovodev --parallel --scan-after-import` — automated end-to-end via `acli rovodev run` subprocesses.
 - **Cloud/external**: `desloppify review --external-start --external-runner claude` → follow session template → `--external-submit`.
 - **Manual path**: `desloppify review --prepare` → review per dimension → `desloppify review --import file.json`.
+
+Use the runner that is actually installed and available on `PATH`. The Codex batch runner is a Desloppify subprocess workflow; it is not a request for the reviewing model to invent a second layer of agents. If a batch fails, retry only that batch from its immutable packet; the runner reuses successful outputs from earlier runs of that packet rather than regenerating the whole review.
 
 **Batch output vs import filenames:** Individual batch outputs from subagents must be named `batch-N.raw.txt` (plain text/JSON content, `.raw.txt` extension). The `.json` filenames in `--import merged.json` or `--import findings.json` refer to the final merged import file, not individual batch outputs. Do not name batch outputs with a `.json` extension.
 
@@ -253,7 +251,7 @@ When desloppify itself appears wrong or inconsistent — a bug, a bad detection,
 
 ### Fix and PR (preferred)
 
-Use an isolated worktree from the installed `Rokurolize/desloppify` clone, and verify the fix against the project you're scanning before pushing. Do not clone `peteromallet/desloppify`, use `uvx` to fetch it, or install the PyPI package.
+Use the configured local `Rokurolize/desloppify` checkout, normally `${DESLOPPIFY_REPO:-$HOME/src/Rokurolize/desloppify}`, and verify the fix against the project you're scanning before pushing. Do not clone `peteromallet/desloppify`, use `uvx` to fetch it, or install the PyPI package.
 
 ```bash
 DESLOPPIFY_REPO="${DESLOPPIFY_REPO:-$HOME/src/Rokurolize/desloppify}"
@@ -293,7 +291,15 @@ If the fix is unclear or the change needs discussion, open an issue at `https://
 
 ## Prerequisite
 
-The expected checkout is `${DESLOPPIFY_REPO:-$HOME/src/Rokurolize/desloppify}`. Check the launcher with `command -v desloppify`.
+The expected checkout is `${DESLOPPIFY_REPO:-$HOME/src/Rokurolize/desloppify}`. Check the launcher and the module imported by that same uv-managed environment:
+
+```bash
+desloppify --version
+DESLOPPIFY_PYTHON="$(sed -n '1s/^#!//p' "$(command -v desloppify)")"
+"$DESLOPPIFY_PYTHON" -c 'import desloppify; print(desloppify.__file__)'
+```
+
+If those resolve different installations, repair the editable uv tool before scanning; do not rely on a bare system `python` or a global `PYTHONPATH` override.
 
 If the launcher or environment is missing or stale, repair it with `uv tool install --editable --force "${DESLOPPIFY_REPO:-$HOME/src/Rokurolize/desloppify}[full]"`. Do not install `desloppify` from PyPI.
 

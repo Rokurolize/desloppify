@@ -150,6 +150,7 @@ def _create_strategic_work_items(
             state["work_items"] = work_items
 
     queue_order = plan.setdefault("queue_order", [])
+    skipped = plan.setdefault("skipped", {})
     new_ids: list[str] = []
 
     for entry in strategic_issues:
@@ -169,7 +170,7 @@ def _create_strategic_work_items(
             },
             "created_at": utc_now(),
         }
-        if issue_id not in queue_order:
+        if issue_id not in skipped and issue_id not in queue_order:
             new_ids.append(issue_id)
 
     # Insert strategy IDs at the front of queue, before other non-synthetic items

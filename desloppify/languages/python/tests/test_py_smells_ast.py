@@ -387,6 +387,31 @@ class TestUnsafeFileWrite:
         entries, _ = detect_smells(path)
         assert "unsafe_file_write" not in _smell_ids(entries)
 
+    def test_owned_staged_writer_is_not_flagged(self, tmp_path):
+        path = _write_py(
+            tmp_path,
+            """\
+            from pathlib import Path
+            def write_staged_text(path: Path, content: str):
+                \"\"\"Write directly to a path already owned by batch staging.\"\"\"
+                path.write_text(content, encoding=\"utf-8\")
+        """,
+        )
+        entries, _ = detect_smells(path)
+        assert "unsafe_file_write" not in _smell_ids(entries)
+
+    def test_staged_name_without_ownership_contract_is_flagged(self, tmp_path):
+        path = _write_py(
+            tmp_path,
+            """\
+            from pathlib import Path
+            def write_staged_text(path: Path, content: str):
+                path.write_text(content, encoding=\"utf-8\")
+        """,
+        )
+        entries, _ = detect_smells(path)
+        assert "unsafe_file_write" in _smell_ids(entries)
+
 
 # ── vestigial parameter ──────────────────────────────────
 

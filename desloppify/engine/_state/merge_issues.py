@@ -7,15 +7,15 @@ from collections.abc import Mapping
 from typing import Any
 
 from desloppify.base.discovery.file_paths import matches_exclusion
-from desloppify.engine.policy.zones import should_skip_issue
 from desloppify.engine._state.filtering import (
     issue_suppression_fingerprint,
     matched_ignore_pattern,
 )
 from desloppify.engine._state.issue_semantics import (
-    is_import_only_issue,
     is_assessment_request,
+    is_import_only_issue,
 )
+from desloppify.engine.policy.zones import should_skip_issue
 
 
 def find_suspect_detectors(
@@ -64,19 +64,23 @@ def _mark_scan_verified(
     *,
     note: str,
     attestation_text: str,
-) -> None:
+) -> bool:
     """Record scan corroboration without changing the manual disposition."""
+    existing = issue.get("resolution_attestation")
+    was_verified = (
+        isinstance(existing, dict) and existing.get("scan_verified") is True
+    )
     issue["suppressed"] = False
     issue["suppressed_at"] = None
     issue["suppression_pattern"] = None
     issue["note"] = note
-    existing = issue.get("resolution_attestation")
     if not isinstance(existing, dict):
         existing = {}
         issue["resolution_attestation"] = existing
     existing["scan_verified"] = True
     existing["scan_verified_at"] = now
     existing["scan_verification_text"] = attestation_text
+    return not was_verified
 
 
 def verify_disappeared(
@@ -104,16 +108,30 @@ def verify_disappeared(
 
     for issue_id, previous in existing.items():
         previous_status = previous.get("status")
-        if issue_id in current_ids or previous_status not in (
-            "open",
-            "wontfix",
-            "fixed",
-            "false_positive",
-        ):
+        if issue_id in current_ids:
             continue
 
         if lang and previous.get("lang") and previous["lang"] != lang:
             skipped_other_lang += 1
+            continue
+
+        exclusion_pattern = next(
+            (ex for ex in exclude if matches_exclusion(previous["file"], ex)),
+            None,
+        )
+        if exclusion_pattern:
+            previous["excluded_from_scan"] = True
+            previous["exclusion_pattern"] = exclusion_pattern
+            if previous_status == "open":
+                detector = previous.get("detector", "unknown")
+                previous["status"] = "auto_resolved"
+                previous["resolved_at"] = now
+                previous["note"] = "Auto-resolved: source path is excluded from scanning"
+                resolved_detectors.add(detector)
+                resolved += 1
+            continue
+
+        if previous_status not in ("open", "wontfix", "fixed", "false_positive"):
             continue
 
         # Suspect detectors (e.g. 'review') are import-only and must never
@@ -131,18 +149,16 @@ def verify_disappeared(
             ):
                 if previous_status != "open":
                     scope_note = f"Still absent in current scan scope ({scan_path})"
-                    _mark_scan_verified(
+                    newly_verified = _mark_scan_verified(
                         previous,
                         now,
                         note=scope_note,
                         attestation_text=scope_note,
                     )
-                    resolved_detectors.add(previous.get("detector", "unknown"))
+                    if newly_verified:
+                        resolved_detectors.add(previous.get("detector", "unknown"))
                     resolved_out_of_scope += 1
                 continue
-
-        if exclude and any(matches_exclusion(previous["file"], ex) for ex in exclude):
-            continue
 
         if previous_status == "open":
             # If the source file no longer exists on disk, auto-resolve:
@@ -185,13 +201,14 @@ def verify_disappeared(
             if previous_status == "wontfix"
             else "Still absent from scan after manual resolution"
         )
-        _mark_scan_verified(
+        newly_verified = _mark_scan_verified(
             previous,
             now,
             note=verification_note,
             attestation_text="Absent from detector output in latest scan",
         )
-        resolved_detectors.add(previous.get("detector", "unknown"))
+        if newly_verified:
+            resolved_detectors.add(previous.get("detector", "unknown"))
         resolved += 1
 
     return resolved, skipped_other_lang, resolved_out_of_scope, resolved_detectors
@@ -270,6 +287,8 @@ def upsert_issues(
         previous["suppressed"] = False
         previous["suppressed_at"] = None
         previous["suppression_pattern"] = None
+        previous["excluded_from_scan"] = False
+        previous["exclusion_pattern"] = None
 
         if previous["status"] in ("fixed", "auto_resolved", "false_positive"):
             # Review-request issues are condition-based. When just

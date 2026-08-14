@@ -78,6 +78,36 @@ def test_cmd_stage_strategize_persists_briefing_and_auto_confirms(monkeypatch, c
     assert "auto-confirmed" in capsys.readouterr().out
 
 
+def test_strategize_does_not_requeue_skipped_strategy_items() -> None:
+    issue_id = "strategy::already-reviewed"
+    plan = {
+        "queue_order": ["objective::live"],
+        "skipped": {
+            issue_id: {
+                "kind": "false_positive",
+                "reason": "planning-only recommendation",
+            },
+        },
+    }
+    state = {"work_items": {}}
+    strategic_issue = {
+        "identifier": "already-reviewed",
+        "priority": "high",
+        "summary": "A planning-only recommendation",
+        "recommendation": "Keep it out of the execution queue",
+        "dimensions_affected": ["api_surface_coherence"],
+    }
+
+    strategize_mod._create_strategic_work_items(
+        state,
+        plan,
+        [strategic_issue],
+    )
+
+    assert plan["queue_order"] == ["objective::live"]
+    assert issue_id in state["work_items"]
+
+
 def test_observe_is_blocked_until_strategize_is_recorded(capsys) -> None:
     plan = {"queue_order": list(TRIAGE_STAGE_IDS), "epic_triage_meta": {"triage_stages": {}}, "execution_log": [], "commit_log": []}
     state = {"work_items": {}}

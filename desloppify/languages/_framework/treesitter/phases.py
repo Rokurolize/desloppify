@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from desloppify.base.output.terminal import log
 from desloppify.engine._state.filtering import make_issue
+from desloppify.engine.policy.zones import filter_entries
 from desloppify.languages._framework.base.smell_contracts import normalize_smell_matches
 from desloppify.languages._framework.base.types import DetectorPhase
 from desloppify.state_io import Issue
@@ -87,6 +88,11 @@ def make_cohesion_phase(spec: TreeSitterLangSpec) -> DetectorPhase:
         potentials: dict[str, int] = {}
 
         entries, checked = detect_responsibility_cohesion(file_list, spec)
+        entries = filter_entries(
+            getattr(lang, "zone_map", None),
+            entries,
+            "responsibility_cohesion",
+        )
         for e in entries:
             families = ", ".join(e["families"][:4])
             issues.append(make_issue(

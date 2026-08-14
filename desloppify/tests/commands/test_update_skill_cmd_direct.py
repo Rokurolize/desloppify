@@ -19,6 +19,20 @@ def test_read_bundled_skill_document() -> None:
         update_skill_cmd_mod._read_bundled_document("DOES_NOT_EXIST.md")
 
 
+def test_bundled_codex_skill_scope_and_runner_guidance_are_explicit() -> None:
+    skill_content = update_skill_cmd_mod._read_bundled_document("SKILL.md")
+    overlay_content = update_skill_cmd_mod._read_bundled_document("CODEX.md")
+
+    assert "diagnosing or fixing Desloppify's detectors, CLI, launcher, or skill-document bugs" in (
+        skill_content
+    )
+    assert "Do NOT trigger for unrelated application code review" in skill_content
+    assert "appended by `desloppify update-skill codex`" in overlay_content
+    assert "one isolated Codex subprocess per selected batch" in overlay_content
+    assert "Do not add nested agent instructions" in overlay_content
+    assert "reuses successful outputs from earlier runs of that packet" in skill_content
+
+
 def test_update_skill_helper_functions_cover_frontmatter_resolution_and_replace() -> None:
     content = (
         "<!-- desloppify-begin -->\n"

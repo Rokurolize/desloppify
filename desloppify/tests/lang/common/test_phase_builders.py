@@ -248,6 +248,44 @@ def test_make_cohesion_phase_run_with_entries():
     assert issues[0]["detail"]["family"] == "network, database, ui, auth"
 
 
+def test_make_cohesion_phase_filters_excluded_zones():
+    """Test-zone cohesion findings are policy-excluded before issue creation."""
+    from desloppify.engine.policy.zones import COMMON_ZONE_RULES, FileZoneMap
+    from desloppify.languages._framework.treesitter.phases import make_cohesion_phase
+
+    spec = MagicMock()
+    phase = make_cohesion_phase(spec)
+    mock_lang = MagicMock()
+    mock_lang.file_finder.return_value = ["tests/test_mod.cs", "src/mod.cs"]
+    mock_lang.zone_map = FileZoneMap(
+        mock_lang.file_finder.return_value,
+        COMMON_ZONE_RULES,
+    )
+    entries = [
+        {
+            "file": "tests/test_mod.cs",
+            "families": ["a"],
+            "component_count": 5,
+            "function_count": 10,
+        },
+        {
+            "file": "src/mod.cs",
+            "families": ["a"],
+            "component_count": 5,
+            "function_count": 10,
+        },
+    ]
+
+    with patch(
+        "desloppify.languages._framework.treesitter.analysis.cohesion.detect_responsibility_cohesion",
+        return_value=(entries, 2),
+    ):
+        issues, potentials = phase.run("/tmp", mock_lang)
+
+    assert [issue["file"] for issue in issues] == ["src/mod.cs"]
+    assert potentials["responsibility_cohesion"] == 1
+
+
 def test_make_unused_imports_phase_run_with_entries():
     """Run an unused imports phase that finds unused imports."""
     from desloppify.languages._framework.treesitter.phases import (

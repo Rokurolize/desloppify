@@ -480,6 +480,25 @@ def test_build_work_queue_no_collapse_when_drilling():
         assert item.get("kind") != "cluster"
 
 
+def test_filter_cluster_focus_can_exclude_plan_items_for_explicit_drilldown():
+    member = _issue("security::src/a.py::inner-html", "security")
+    subjective = {
+        "id": "subjective::naming_quality",
+        "kind": "subjective_dimension",
+    }
+    plan = empty_plan()
+    plan["clusters"]["manual/security"] = {"issue_ids": [member["id"]]}
+
+    focused = filter_cluster_focus(
+        [subjective, member],
+        plan,
+        "manual/security",
+        include_plan_items=False,
+    )
+
+    assert [item["id"] for item in focused] == [member["id"]]
+
+
 # ---------------------------------------------------------------------------
 # _generate_action always returns something
 # ---------------------------------------------------------------------------

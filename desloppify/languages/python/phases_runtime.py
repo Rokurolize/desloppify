@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from desloppify.engine._state.filtering import make_issue
 from desloppify.engine.detectors import complexity as complexity_detector_mod
 from desloppify.engine.detectors import flat_dirs as flat_dirs_detector_mod
 from desloppify.engine.detectors import gods as gods_detector_mod
@@ -12,8 +13,11 @@ from desloppify.engine.detectors import large as large_detector_mod
 from desloppify.engine.detectors import orphaned as orphaned_detector_mod
 from desloppify.engine.detectors import single_use as single_use_detector_mod
 from desloppify.engine.detectors.base import ComplexitySignal, GodRule
-from desloppify.engine._state.filtering import make_issue
-from desloppify.engine.policy.zones import adjust_potential, filter_entries
+from desloppify.engine.policy.zones import (
+    adjust_potential,
+    files_in_scoring_zones,
+    filter_entries,
+)
 from desloppify.languages._framework.base.structural import (
     add_structural_signal,
     merge_structural_signals,
@@ -86,7 +90,10 @@ def run_phase_structural(
 
     flat_entries, dir_count = flat_dirs_detector_mod.detect_flat_dirs(
         path,
-        file_finder=lang.file_finder,
+        file_finder=lambda scan_path: files_in_scoring_zones(
+            lang.zone_map,
+            lang.file_finder(scan_path),
+        ),
         config=flat_dirs_detector_mod.FlatDirDetectionConfig(),
     )
     for entry in flat_entries:

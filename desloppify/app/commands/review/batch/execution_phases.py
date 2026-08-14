@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -18,6 +19,11 @@ from ..batches_runtime import (
 from ..prompt_sections import explode_to_single_dimension
 from ..runner_parallel import BatchExecutionOptions
 from ..runtime.policy import resolve_batch_run_policy
+from .execution import (
+    CollectBatchResultsRequest,
+    LoadOrPreparePacketRequest,
+    PrepareRunArtifactsRequest,
+)
 from .execution_dry_run import maybe_handle_dry_run
 from .execution_progress import (
     build_initial_batch_status,
@@ -33,11 +39,6 @@ from .execution_results import (
     merge_and_write_results,
 )
 from .execution_summary import build_run_summary_writer
-from .execution import (
-    CollectBatchResultsRequest,
-    LoadOrPreparePacketRequest,
-    PrepareRunArtifactsRequest,
-)
 from .scope import (
     normalize_dimension_list,
     print_preflight_dimension_scope_notice,
@@ -559,6 +560,80 @@ def _is_partial_batch_retry(prepared: PreparedBatchRunContext) -> bool:
     return set(prepared.selected_indexes) != all_indexes
 
 
+def _prior_batch_output_files(prepared: PreparedBatchRunContext) -> dict[int, Path]:
+    """Find successful outputs from earlier runs of the same immutable packet."""
+    packet_path = prepared.immutable_packet_path.resolve()
+    current_indexes = set(prepared.selected_indexes)
+    candidates: list[tuple[float, int, Path]] = []
+    runs_root = prepared.run_dir.parent
+    if not runs_root.is_dir():
+        return {}
+
+    for run_dir in runs_root.iterdir():
+        if not run_dir.is_dir() or run_dir == prepared.run_dir:
+            continue
+        try:
+            summary = json.loads((run_dir / "run_summary.json").read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        if Path(str(summary.get("immutable_packet", ""))).resolve() != packet_path:
+            continue
+        successful = summary.get("successful_batches", [])
+        if not isinstance(successful, list):
+            continue
+        for batch_number in successful:
+            if isinstance(batch_number, bool) or not isinstance(batch_number, int):
+                continue
+            index = batch_number - 1
+            if index < 0 or index in current_indexes:
+                continue
+            output_path = run_dir / "results" / f"batch-{batch_number}.raw.txt"
+            if output_path.is_file():
+                candidates.append((run_dir.stat().st_mtime, index, output_path))
+
+    prior: dict[int, Path] = {}
+    for _mtime, index, output_path in sorted(candidates):
+        prior[index] = output_path
+    return prior
+
+
+def _collect_prior_batch_results(
+    *,
+    prepared: PreparedBatchRunContext,
+    deps: BatchRunDeps,
+) -> tuple[list[dict[str, Any]], list[int]]:
+    """Parse successful non-retried outputs from earlier runs of this packet."""
+    output_files = _prior_batch_output_files(prepared)
+    if not output_files:
+        return [], []
+    batch_results, failures = deps.collect_batch_results_fn(
+        CollectBatchResultsRequest(
+            selected_indexes=sorted(output_files),
+            failures=[],
+            output_files=output_files,
+            allowed_dims={
+                str(dim)
+                for dim in prepared.packet.get("dimensions", [])
+                if isinstance(dim, str)
+            },
+        )
+    )
+    successful_indexes = [
+        index
+        for index in sorted(output_files)
+        if index not in set(failures)
+    ]
+    if successful_indexes:
+        print(
+            deps.colorize_fn(
+                "  Reusing successful outputs from earlier batches: "
+                f"{[index + 1 for index in successful_indexes]}",
+                "dim",
+            )
+        )
+    return batch_results, successful_indexes
+
+
 def merge_and_import_batch_run(
     *,
     prepared: PreparedBatchRunContext,
@@ -567,12 +642,29 @@ def merge_and_import_batch_run(
     deps: BatchRunDeps,
 ) -> None:
     """Merge successful batch results and import final holistic output."""
+    batch_results = list(executed.batch_results)
+    successful_indexes = list(executed.successful_indexes)
+    if _is_partial_batch_retry(prepared):
+        prior_results, prior_indexes = _collect_prior_batch_results(
+            prepared=prepared,
+            deps=deps,
+        )
+        results_by_index = dict(zip(successful_indexes, batch_results, strict=False))
+        results_by_index.update(
+            {
+                index: result
+                for index, result in zip(prior_indexes, prior_results, strict=False)
+                if index not in results_by_index
+            }
+        )
+        successful_indexes = sorted(results_by_index)
+        batch_results = [results_by_index[index] for index in successful_indexes]
     merged_path, missing_after_import = merge_and_write_results(
         merge_batch_results_fn=deps.merge_batch_results_fn,
         build_import_provenance_fn=deps.build_import_provenance_fn,
-        batch_results=executed.batch_results,
+        batch_results=batch_results,
         batches=prepared.batches,
-        successful_indexes=executed.successful_indexes,
+        successful_indexes=successful_indexes,
         packet=prepared.packet,
         packet_dimensions=prepared.packet_dimensions,
         scored_dimensions=prepared.scored_dimensions,

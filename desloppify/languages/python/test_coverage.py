@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import os
 import re
 
@@ -51,7 +52,43 @@ _SRC_PREFIXES = ("src/",)
 def has_testable_logic(filepath: str, content: str) -> bool:
     """Return True if the file contains runtime logic worth testing."""
     del filepath
-    return bool(_PY_DEF_RE.search(content))
+    if not _PY_DEF_RE.search(content):
+        return False
+
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return True
+
+    protocol_classes = {
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef)
+        and any(
+            isinstance(base, ast.Name) and base.id == "Protocol"
+            or isinstance(base, ast.Attribute) and base.attr == "Protocol"
+            for base in node.bases
+        )
+    }
+    parents = {
+        child: parent
+        for parent in ast.walk(tree)
+        for child in ast.iter_child_nodes(parent)
+    }
+    definitions = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        parent = parents.get(node)
+        while parent is not None and not isinstance(parent, ast.ClassDef):
+            if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                parent = None
+                break
+            parent = parents.get(parent)
+        definitions.append((node, parent))
+    if definitions and all(parent in protocol_classes for _, parent in definitions):
+        return False
+    return True
 
 
 def resolve_import_spec(

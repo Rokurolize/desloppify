@@ -20,6 +20,7 @@ SKIP_ALL_DETECTORS = frozenset(
         "patterns",
         "cycles",
         "flat_dirs",
+        "responsibility_cohesion",
         "dict_keys",
         "test_coverage",
         "security",
@@ -37,6 +38,7 @@ TEST_SKIP_DETECTORS = {
     "test_coverage",
     "security",
     "private_imports",
+    "responsibility_cohesion",
 }
 
 CONFIG_SKIP_DETECTORS = {
@@ -52,6 +54,7 @@ CONFIG_SKIP_DETECTORS = {
     "dict_keys",
     "test_coverage",
     "security",
+    "responsibility_cohesion",
 }
 
 SCRIPT_SKIP_DETECTORS = {"coupling", "single_use", "orphaned", "facade"}

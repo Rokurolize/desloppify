@@ -627,6 +627,33 @@ class TestMechanicalStaleness:
         dc = state["subjective_assessments"]["design_coherence"]
         assert dc["needs_review_refresh"] is True
 
+    def test_repeated_scan_verification_does_not_mark_assessment_stale_again(self):
+        """Repeated absence of a verified manual fix is not a new change."""
+        from desloppify.engine._state.merge import MergeScanOptions, merge_scan
+        from desloppify.engine._state.schema import empty_state
+
+        state = empty_state()
+        state["subjective_assessments"] = {
+            "design_coherence": {"score": 75.0},
+        }
+        structural = _issue(
+            id="structural::big.py::large_file",
+            detector="structural",
+            file="big.py",
+            detail={"loc": 500},
+        )
+        merge_scan(state, [structural], MergeScanOptions(force_resolve=True))
+
+        issue = state["work_items"][structural["id"]]
+        issue["status"] = "fixed"
+        merge_scan(state, [], MergeScanOptions(force_resolve=True))
+        state["subjective_assessments"]["design_coherence"] = {"score": 75.0}
+
+        merge_scan(state, [], MergeScanOptions(force_resolve=True))
+
+        assessment = state["subjective_assessments"]["design_coherence"]
+        assert "needs_review_refresh" not in assessment
+
 
 class TestStaleReminderGating:
     """Verify that stale assessment reminders are suppressed while queue has open issues."""

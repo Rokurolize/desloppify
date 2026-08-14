@@ -4,20 +4,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import desloppify.languages.typescript.detectors.concerns as concerns_detector_mod
+import desloppify.languages.typescript.detectors.props as props_detector_mod
 from desloppify.base.output.terminal import log
+from desloppify.engine._state.filtering import make_issue
 from desloppify.engine.detectors import complexity as complexity_detector_mod
 from desloppify.engine.detectors import flat_dirs as flat_dirs_detector_mod
 from desloppify.engine.detectors import gods as gods_detector_mod
 from desloppify.engine.detectors import large as large_detector_mod
-from desloppify.engine._state.filtering import make_issue
-from desloppify.engine.policy.zones import adjust_potential
+from desloppify.engine.policy.zones import adjust_potential, files_in_scoring_zones
 from desloppify.languages._framework.base.structural import (
     add_structural_signal,
     merge_structural_signals,
 )
 from desloppify.languages._framework.base.types import LangRuntimeContract
-import desloppify.languages.typescript.detectors.concerns as concerns_detector_mod
-import desloppify.languages.typescript.detectors.props as props_detector_mod
 from desloppify.languages.typescript.extractors_components import (
     detect_passthrough_components,
     extract_ts_components,
@@ -92,7 +92,10 @@ def _detect_flat_dirs(path: Path, lang: LangRuntimeContract) -> tuple[list[Issue
     results: list[Issue] = []
     flat_entries, dir_count = flat_dirs_detector_mod.detect_flat_dirs(
         path,
-        file_finder=lang.file_finder,
+        file_finder=lambda scan_path: files_in_scoring_zones(
+            lang.zone_map,
+            lang.file_finder(scan_path),
+        ),
         config=flat_dirs_detector_mod.FlatDirDetectionConfig(),
     )
     for entry in flat_entries:

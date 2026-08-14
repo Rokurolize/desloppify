@@ -15,6 +15,45 @@ from desloppify.languages.python.detectors.dict_keys import (
 )
 
 
+def _static_dict_source_keys(node: ast.expr) -> tuple[list[str], bool]:
+    """Return statically known keys and whether a source part is unknown.
+
+    ``dict()`` accepts either a mapping-like expression or an iterable of
+    key/value pairs. Literal forms expose their keys to the detector; other
+    expressions may contribute arbitrary runtime keys and must only suppress
+    conclusions that depend on knowing the complete initial key set.
+    """
+    if isinstance(node, ast.Dict):
+        keys: list[str] = []
+        has_unknown = False
+        for key in node.keys:
+            if key is None:
+                has_unknown = True
+            else:
+                literal = _get_str_key(key)
+                if literal is None:
+                    has_unknown = True
+                else:
+                    keys.append(literal)
+        return keys, has_unknown
+
+    if isinstance(node, ast.List | ast.Tuple | ast.Set):
+        keys = []
+        has_unknown = False
+        for item in node.elts:
+            if not isinstance(item, ast.Tuple | ast.List) or len(item.elts) != 2:
+                has_unknown = True
+                continue
+            literal = _get_str_key(item.elts[0])
+            if literal is None:
+                has_unknown = True
+            else:
+                keys.append(literal)
+        return keys, has_unknown
+
+    return [], True
+
+
 def mark_returned_or_passed(visitor, node: ast.expr) -> None:
     """Mark a tracked dict expression as escaped via return/call boundary."""
     if isinstance(node, ast.Tuple):
@@ -157,7 +196,9 @@ def analyze_scope_issues(
                     }
                 )
 
-        phantom_keys = read_keys - written_keys
+        phantom_keys = (
+            set() if tracked.has_dynamic_source else read_keys - written_keys
+        )
         for key in sorted(phantom_keys):
             line = tracked.reads[key][0]
             issues.append(

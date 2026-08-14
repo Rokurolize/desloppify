@@ -247,6 +247,88 @@ class TestNearMiss:
 
 
 class TestDynamicKeys:
+    def test_positional_dict_source_suppresses_phantom_reads(self, tmp_path):
+        path = _write_py(
+            tmp_path,
+            """\
+            def build(header, cells):
+                row = dict(zip(header, cells, strict=False))
+                return row.get("EN"), row.get("JP")
+        """,
+        )
+
+        entries, _ = detect_dict_key_flow(path)
+
+        assert "phantom_read" not in _kinds(entries)
+
+    def test_keyword_unpack_dict_source_suppresses_phantom_reads(self, tmp_path):
+        path = _write_py(
+            tmp_path,
+            """\
+            def build(values):
+                row = dict(**values)
+                return row.get("EN")
+        """,
+        )
+
+        entries, _ = detect_dict_key_flow(path)
+
+        assert "phantom_read" not in _kinds(entries)
+
+    def test_static_dict_sources_preserve_known_keys(self, tmp_path):
+        path = _write_py(
+            tmp_path,
+            """
+            def build():
+                mapping = dict({"EN": "source"})
+                pairs = dict([("EN", "source")])
+                unpacked = dict(**{"EN": "source"})
+                return mapping.get("EN"), pairs.get("EN"), unpacked.get("EN")
+        """,
+        )
+
+        entries, _ = detect_dict_key_flow(path)
+
+        assert "phantom_read" not in _kinds(entries)
+
+    def test_dynamic_source_does_not_hide_definite_later_dead_write(self, tmp_path):
+        path = _write_py(
+            tmp_path,
+            """
+            def build(values):
+                row = dict(values)
+                row["a"] = 1
+                row["b"] = 2
+                row["c"] = 3
+                return row["a"] + row["b"]
+        """,
+        )
+
+        entries, _ = detect_dict_key_flow(path)
+
+        assert any(
+            entry["kind"] == "dead_write" and entry["key"] == "c"
+            for entry in entries
+        )
+
+    def test_dynamic_lookup_does_not_hide_literal_phantom_read(self, tmp_path):
+        path = _write_py(
+            tmp_path,
+            """\
+            def build(key):
+                row = {"EN": "source"}
+                row.get(key)
+                return row.get("JP")
+        """,
+        )
+
+        entries, _ = detect_dict_key_flow(path)
+
+        assert any(
+            entry["kind"] == "phantom_read" and entry["key"] == "JP"
+            for entry in entries
+        )
+
     def test_dynamic_subscript_suppresses(self, tmp_path):
         """d[var] marks dict as having dynamic keys."""
         path = _write_py(

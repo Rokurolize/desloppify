@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from desloppify.engine.policy.zones import Zone, classify_file
 from desloppify.languages import get_lang
 from desloppify.languages._framework.generic_parts.parsers import parse_eslint
 
@@ -84,6 +85,11 @@ def test_command_is_scoped_to_javascript_extensions(cfg):
     )
     assert "eslint ." not in cmd
     assert "**/*.{js,jsx,mjs,cjs}" in cmd
+
+
+@pytest.mark.parametrize("filename", ["svelte.config.js", "stylelint.config.mjs"])
+def test_framework_tool_configs_are_classified_as_config(cfg, filename):
+    assert classify_file(filename, cfg.zone_rules) == Zone.CONFIG
 
 
 def test_fix_cmd_registered(cfg):

@@ -10,8 +10,7 @@ def _remove_id_from_lists(plan: PlanModel, issue_id: str) -> None:
     """Remove an issue ID from queue_order and skipped."""
     order: list[str] = plan["queue_order"]
     skipped: dict[str, SkipEntry] = plan.get("skipped", {})
-    if issue_id in order:
-        order.remove(issue_id)
+    order[:] = [queued_id for queued_id in order if queued_id != issue_id]
     skipped.pop(issue_id, None)
 
 

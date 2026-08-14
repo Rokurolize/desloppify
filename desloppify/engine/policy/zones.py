@@ -293,6 +293,13 @@ def adjust_potential(zone_map, total: int) -> int:
     return max(total - zone_map.non_production_count(), 0)
 
 
+def files_in_scoring_zones(zone_map, files: list[str]) -> list[str]:
+    """Return discovered files whose zones participate in health scoring."""
+    if zone_map is None:
+        return files
+    return [file_path for file_path in files if zone_map.get(file_path) not in EXCLUDED_ZONES]
+
+
 def should_skip_issue(zone_map, filepath: str, detector: str) -> bool:
     """Check if a issue should be skipped based on zone policy.
 

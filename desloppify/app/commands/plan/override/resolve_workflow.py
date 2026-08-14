@@ -9,45 +9,38 @@ from typing import Literal
 
 from desloppify import state as state_mod
 from desloppify.app.commands.helpers.state import state_path
+from desloppify.app.commands.helpers.transition_messages import emit_transition_message
 from desloppify.app.commands.plan.triage.review_coverage import (
     has_open_review_issues,
 )
-from desloppify.app.commands.helpers.transition_messages import emit_transition_message
-from desloppify.base.config import target_strict_score_from_config
-from .resolve_helpers import blocked_triage_stages
 from desloppify.app.commands.plan.triage.stage_queue import (
     has_triage_in_queue,
     inject_triage_stages,
 )
+from desloppify.base.config import target_strict_score_from_config
 from desloppify.base.output.terminal import colorize
-from desloppify.engine.plan_state import (
-    load_plan,
-    save_plan,
-)
-from desloppify.engine.plan_ops import (
-    append_log_entry,
-    auto_complete_steps,
-    purge_ids,
-)
 from desloppify.engine._plan.constants import (
+    STRATEGY_PREFIX,
     WORKFLOW_CREATE_PLAN_ID,
     WORKFLOW_SCORE_CHECKPOINT_ID,
     confirmed_triage_stage_names,
 )
-from desloppify.engine._plan.refresh_lifecycle import (
-    current_lifecycle_phase,
-)
+from desloppify.engine._plan.refresh_lifecycle import current_lifecycle_phase
 from desloppify.engine._plan.sync import live_planned_queue_empty, reconcile_plan
 from desloppify.engine._state.progression import (
     maybe_append_entered_planning,
     maybe_append_execution_drain,
 )
-
-_logger = logging.getLogger(__name__)
+from desloppify.engine.plan_ops import append_log_entry, auto_complete_steps, purge_ids
+from desloppify.engine.plan_state import load_plan, save_plan
 from desloppify.engine.plan_triage import (
     triage_manual_stage_command,
     triage_runner_commands,
 )
+
+from .resolve_helpers import blocked_triage_stages
+
+_logger = logging.getLogger(__name__)
 
 WORKFLOW_GATE_IDS = frozenset({WORKFLOW_SCORE_CHECKPOINT_ID, WORKFLOW_CREATE_PLAN_ID})
 _WORKFLOW_PLAN_JUST_RESOLVED_KEY = "workflow_plan_just_resolved"
@@ -363,6 +356,36 @@ def _finalize_workflow_resolution(
         print(colorize(f"  Resolved: {synthetic_id}", "green"))
 
 
+def _resolve_strategy_state_items(
+    args: argparse.Namespace,
+    *,
+    synthetic_ids: list[str],
+    note: str | None,
+) -> None:
+    """Mirror strategy resolution into state so it cannot resurface in queues."""
+    strategy_ids = [
+        issue_id for issue_id in synthetic_ids if issue_id.startswith(STRATEGY_PREFIX)
+    ]
+    if not strategy_ids:
+        return
+
+    state_file = state_path(args)
+    state = state_mod.load_state(state_file)
+    resolved: list[str] = []
+    for issue_id in strategy_ids:
+        resolved.extend(
+            state_mod.resolve_issues(
+                state,
+                issue_id,
+                "fixed",
+                note=note,
+                attestation=getattr(args, "attest", None),
+            )
+        )
+    if resolved:
+        state_mod.save_state(state, state_file)
+
+
 def _reconcile_if_queue_drained(
     args: argparse.Namespace,
     plan: dict,
@@ -472,6 +495,11 @@ def resolve_workflow_patterns(
             return blocked
 
     phase_before = current_lifecycle_phase(plan)
+    _resolve_strategy_state_items(
+        args,
+        synthetic_ids=synthetic_ids,
+        note=note,
+    )
     _finalize_workflow_resolution(
         plan,
         synthetic_ids=synthetic_ids,

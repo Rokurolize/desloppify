@@ -16,6 +16,7 @@ class TrackedDict:
     locally_created: bool
     returned_or_passed: bool = False
     has_dynamic_key: bool = False
+    has_dynamic_source: bool = False
     has_star_unpack: bool = False
     writes: dict[str, list[int]] = field(default_factory=lambda: defaultdict(list))
     reads: dict[str, list[int]] = field(default_factory=lambda: defaultdict(list))
