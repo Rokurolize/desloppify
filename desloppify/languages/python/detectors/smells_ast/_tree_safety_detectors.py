@@ -66,6 +66,15 @@ def _detect_unsafe_file_write(
     """
     results: list[dict] = []
     for node in _iter_nodes(tree, all_nodes, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        # Batch publication APIs commonly create a destination temp file first,
+        # then pass that owned path to a deliberately direct serializer.  An
+        # explicit ``write_staged_*`` name plus a staging contract documents
+        # that ownership boundary and is not an unsafe replacement of a live
+        # destination.  Keep ordinary direct writes subject to this detector.
+        docstring = ast.get_docstring(node) or ""
+        if node.name.startswith("write_staged_") and "already owned by" in docstring.lower():
+            continue
+
         # Collect all method calls and check for atomic patterns in this function
         has_atomic_pattern = False
         write_calls: list[ast.Call] = []
