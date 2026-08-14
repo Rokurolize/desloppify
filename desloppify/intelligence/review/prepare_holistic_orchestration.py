@@ -110,6 +110,7 @@ def _resolve_dimension_context(
     _, per_file_prompts, _ = load_dimensions_for_lang_fn(lang_name)
     dims = resolve_dimensions_fn(
         cli_dimensions=options.dimensions,
+        lang_name=lang_name,
         default_dimensions=default_dims,
     )
     lang_guide = get_lang_guidance_fn(lang_name)

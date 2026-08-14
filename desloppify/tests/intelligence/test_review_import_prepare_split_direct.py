@@ -261,15 +261,22 @@ def test_collectors_scope_payload_parts_and_orchestration_helpers(monkeypatch, t
     assert files == ["src/a.py"]
     assert "src/a.py" in allowed_files
 
+    resolved_lang_names: list[str | None] = []
+
+    def resolve_dimensions(*, cli_dimensions, default_dimensions, lang_name=None):
+        resolved_lang_names.append(lang_name)
+        return cli_dimensions or default_dimensions
+
     dim_ctx = orchestration_mod._resolve_dimension_context(
         "python",
         SimpleNamespace(dimensions=["naming_quality"]),
         load_dimensions_for_lang_fn=lambda _name: (["naming_quality"], {"naming_quality": {"prompt": "x"}}, "sys"),
-        resolve_dimensions_fn=lambda cli_dimensions, default_dimensions: cli_dimensions or default_dimensions,
+        resolve_dimensions_fn=resolve_dimensions,
         get_lang_guidance_fn=lambda _name: "guide",
     )
     assert dim_ctx.dims == ["naming_quality"]
     assert dim_ctx.lang_guide == "guide"
+    assert resolved_lang_names == ["python"]
 
 
 def test_authorization_collector_includes_with_auth_siblings_same_directory() -> None:
@@ -308,7 +315,7 @@ def test_prepare_holistic_payload_compacts_batch_dimension_contexts() -> None:
             {"naming_quality": {"prompt": "Assess naming"}},
             "sys",
         ),
-        resolve_dimensions_fn=lambda cli_dimensions, default_dimensions: cli_dimensions or default_dimensions,
+        resolve_dimensions_fn=lambda cli_dimensions, default_dimensions, **_kwargs: cli_dimensions or default_dimensions,
         get_lang_guidance_fn=lambda _name: "guide",
         assemble_holistic_batches_fn=lambda *_args, **_kwargs: [
             {
